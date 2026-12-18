@@ -21,6 +21,9 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Create debug keystore for CI build
         run: |
           if [ ! -f debug.keystore ]; then
