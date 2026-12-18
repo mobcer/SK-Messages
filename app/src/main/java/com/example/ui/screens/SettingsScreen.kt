@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.BubbleChart
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Public
@@ -64,6 +65,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.preferences.AppLanguage
 import com.example.data.preferences.AppSettingsState
 import com.example.data.preferences.AutomaticPreviewMode
 import com.example.data.preferences.BubblesMode
@@ -73,14 +75,28 @@ import com.example.data.preferences.SwipeAction
 import com.example.data.preferences.ThemeMode
 import com.example.domain.spam.CountryCatalog
 import com.example.ui.MessagesViewModel
+import com.example.ui.i18n.AppStrings
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.i18n.localizedLabel
+import com.example.ui.i18n.localizedName
 
-enum class SettingsSection(val title: String) {
-  ROOT("Messages settings"),
-  NOTIFICATIONS("Notifications"),
-  RCS("RCS chats"),
-  SPAM("Spam protection"),
-  SWIPE("Swipe actions"),
-  ADVANCED("Advanced"),
+enum class SettingsSection {
+  ROOT,
+  NOTIFICATIONS,
+  RCS,
+  SPAM,
+  SWIPE,
+  ADVANCED;
+
+  fun localizedTitle(s: AppStrings): String =
+    when (this) {
+      ROOT -> s.settingsRootTitle
+      NOTIFICATIONS -> s.settingsNotificationsTitle
+      RCS -> s.settingsRcsTitle
+      SPAM -> s.settingsSpamTitle
+      SWIPE -> s.settingsSwipeTitle
+      ADVANCED -> s.settingsAdvancedTitle
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -99,6 +115,8 @@ fun SettingsScreen(
   onImportRulesFromUri: (Uri) -> Unit,
   onBack: () -> Unit,
 ) {
+  val s = LocalAppStrings.current
+  var showLanguageDialog by remember { mutableStateOf(false) }
   var showThemeDialog by remember { mutableStateOf(false) }
   var showBubblesDialog by remember { mutableStateOf(false) }
   var showPreviewDialog by remember { mutableStateOf(false) }
@@ -130,10 +148,10 @@ fun SettingsScreen(
           ),
         navigationIcon = {
           IconButton(onClick = onBack, modifier = Modifier.testTag("settings_back_button")) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = s.back)
           }
         },
-        title = { Text(section.title, style = MaterialTheme.typography.titleLarge) },
+        title = { Text(section.localizedTitle(s), style = MaterialTheme.typography.titleLarge) },
       )
     },
   ) { innerPadding ->
@@ -143,112 +161,122 @@ fun SettingsScreen(
     ) {
       when (section) {
         SettingsSection.ROOT -> {
-          SettingsCategoryHeader("Messaging & identity")
+          SettingsCategoryHeader(s.catMessagingIdentity)
           SettingsActionRow(
             icon = Icons.Default.Sms,
-            title = "Default SMS app",
+            title = s.defaultSmsAppTitle,
             subtitle =
-              if (isDefaultSmsApp) "SK Messages is your default SMS app"
-              else "Tap to set SK Messages as default SMS app",
+              if (isDefaultSmsApp) s.defaultSmsAppActiveSub else s.defaultSmsAppInactiveSub,
             onClick = onRequestDefaultSms,
             testTag = "settings_default_sms_row",
           )
           SettingsActionRow(
             icon = Icons.AutoMirrored.Filled.Chat,
-            title = "RCS chats",
-            subtitle = if (settings.rcsEnabled) "Connected • Read receipts & typing" else "Off",
+            title = s.rcsChatsTitle,
+            subtitle = if (settings.rcsEnabled) s.rcsConnectedSub else s.offLabel,
             trailingChevron = true,
             onClick = { onNavigateSection(SettingsSection.RCS) },
             testTag = "settings_rcs_row",
           )
           HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
 
-          SettingsCategoryHeader("General")
+          SettingsCategoryHeader(s.catGeneral)
+          SettingsActionRow(
+            icon = Icons.Default.Language,
+            title = s.languageTitle,
+            subtitle = settings.appLanguage.localizedLabel(s.isFarsi),
+            onClick = { showLanguageDialog = true },
+            testTag = "settings_language_row",
+          )
           SettingsActionRow(
             icon = Icons.Default.Notifications,
-            title = "Notifications",
+            title = s.notificationsTitle,
             subtitle =
-              if (settings.notificationsEnabled) settings.notificationPreviewMode.label
-              else "Off",
+              if (settings.notificationsEnabled)
+                settings.notificationPreviewMode.localizedLabel(s.isFarsi)
+              else s.offLabel,
             trailingChevron = true,
             onClick = { onNavigateSection(SettingsSection.NOTIFICATIONS) },
             testTag = "settings_notifications_row",
           )
           SettingsActionRow(
             icon = Icons.Default.Brightness6,
-            title = "Choose theme",
-            subtitle = settings.themeMode.label,
+            title = s.chooseThemeTitle,
+            subtitle = settings.themeMode.localizedLabel(s.isFarsi),
             onClick = { showThemeDialog = true },
             testTag = "settings_theme_row",
           )
           SettingsSwitchRow(
-            title = "Dynamic color (Material You)",
-            subtitle = "Adapt app colors to your Android wallpaper",
+            title = s.dynamicColorTitle,
+            subtitle = s.dynamicColorSub,
             checked = settings.dynamicColor,
             onCheckedChange = viewModel::setDynamicColor,
           )
           SettingsActionRow(
             icon = Icons.Default.BubbleChart,
-            title = "Bubbles",
-            subtitle = settings.bubblesMode.label,
+            title = s.bubblesTitle,
+            subtitle = settings.bubblesMode.localizedLabel(s.isFarsi),
             onClick = { showBubblesDialog = true },
           )
           SettingsSwitchRow(
             icon = Icons.Default.VolumeUp,
-            title = "Hear outgoing message sounds",
-            subtitle = "Play subtle tone when sending messages",
+            title = s.outgoingSoundsTitle,
+            subtitle = s.outgoingSoundsSub,
             checked = settings.outgoingMessageSounds,
             onCheckedChange = viewModel::setOutgoingSounds,
           )
           val countryDisplay =
             CountryCatalog.findByDialCode(settings.currentCountryCode)?.let {
-              "${it.name} (${it.dialCode})"
+              "${it.localizedName(s.isFarsi)} (${it.dialCode})"
             } ?: settings.currentCountryCode
           SettingsActionRow(
             icon = Icons.Default.Public,
-            title = "Your current country",
-            subtitle = "$countryDisplay • Used to normalize local & international spam rules",
+            title = s.currentCountryTitle,
+            subtitle = s.currentCountrySub(countryDisplay),
             onClick = { showCountryDialog = true },
             testTag = "settings_country_row",
           )
           SettingsActionRow(
             icon = Icons.Default.Link,
-            title = "Automatic previews",
-            subtitle = settings.automaticPreviews.label,
+            title = s.automaticPreviewsTitle,
+            subtitle = settings.automaticPreviews.localizedLabel(s.isFarsi),
             onClick = { showPreviewDialog = true },
           )
           SettingsActionRow(
             icon = Icons.Default.Shield,
-            title = "Spam protection",
+            title = s.spamProtectionTitle,
             subtitle =
               if (settings.spamProtectionEnabled)
-                "Active • $activeRuleCount rule(s) • Auto-purge ${if (settings.autoPurgeSpamDays > 0) "${settings.autoPurgeSpamDays}d" else "off"}"
-              else "Paused",
+                s.spamProtectionActiveSub(activeRuleCount, settings.autoPurgeSpamDays)
+              else s.pausedLabel,
             trailingChevron = true,
             onClick = { onNavigateSection(SettingsSection.SPAM) },
             testTag = "settings_spam_row",
           )
           SettingsActionRow(
             icon = Icons.Default.Swipe,
-            title = "Swipe actions",
+            title = s.swipeActionsTitle,
             subtitle =
-              "Left: ${settings.swipeLeftAction.label} • Right: ${settings.swipeRightAction.label}",
+              s.swipeActionsSub(
+                settings.swipeLeftAction.localizedLabel(s.isFarsi),
+                settings.swipeRightAction.localizedLabel(s.isFarsi),
+              ),
             trailingChevron = true,
             onClick = { onNavigateSection(SettingsSection.SWIPE) },
             testTag = "settings_swipe_row",
           )
           SettingsSwitchRow(
             icon = Icons.Default.ZoomIn,
-            title = "Pinch to zoom conversation text",
-            subtitle = "Resize message bubbles using two-finger pinch",
+            title = s.pinchToZoomTitle,
+            subtitle = s.pinchToZoomSub,
             checked = settings.pinchToZoomText,
             onCheckedChange = viewModel::setPinchToZoomText,
           )
           HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
           SettingsActionRow(
             icon = Icons.Default.Settings,
-            title = "Advanced",
-            subtitle = "Group messaging, MMS auto-download, delivery reports",
+            title = s.advancedTitle,
+            subtitle = s.advancedSub,
             trailingChevron = true,
             onClick = { onNavigateSection(SettingsSection.ADVANCED) },
             testTag = "settings_advanced_row",
@@ -258,20 +286,20 @@ fun SettingsScreen(
 
         SettingsSection.NOTIFICATIONS -> {
           SettingsSwitchRow(
-            title = "Show notifications",
-            subtitle = "Alert for incoming Inbox messages (Spam stays silent)",
+            title = s.showNotificationsTitle,
+            subtitle = s.showNotificationsSub,
             checked = settings.notificationsEnabled,
             onCheckedChange = viewModel::setNotificationsEnabled,
           )
           SettingsActionRow(
             icon = Icons.Default.Notifications,
-            title = "Notification preview",
-            subtitle = settings.notificationPreviewMode.label,
+            title = s.notificationPreviewTitle,
+            subtitle = settings.notificationPreviewMode.localizedLabel(s.isFarsi),
             onClick = { showNotifPreviewDialog = true },
           )
           SettingsSwitchRow(
-            title = "In-app notification sounds",
-            subtitle = "Play sound when receiving a message while in a thread",
+            title = s.inAppSoundsTitle,
+            subtitle = s.inAppSoundsSub,
             checked = settings.inAppSounds,
             onCheckedChange = viewModel::setInAppSounds,
           )
@@ -279,28 +307,28 @@ fun SettingsScreen(
 
         SettingsSection.RCS -> {
           SettingsSwitchRow(
-            title = "Turn on RCS chats",
-            subtitle = "Rich messaging status indicators and read receipts",
+            title = s.turnOnRcsTitle,
+            subtitle = s.turnOnRcsSub,
             checked = settings.rcsEnabled,
             onCheckedChange = viewModel::setRcsEnabled,
           )
           SettingsSwitchRow(
-            title = "Send read receipts",
-            subtitle = "Let others know when you have read their message",
+            title = s.sendReadReceiptsTitle,
+            subtitle = s.sendReadReceiptsSub,
             checked = settings.sendReadReceipts,
             enabled = settings.rcsEnabled,
             onCheckedChange = viewModel::setSendReadReceipts,
           )
           SettingsSwitchRow(
-            title = "Show typing indicators",
-            subtitle = "Let others see when you are typing",
+            title = s.showTypingTitle,
+            subtitle = s.showTypingSub,
             checked = settings.showTypingIndicators,
             enabled = settings.rcsEnabled,
             onCheckedChange = viewModel::setShowTypingIndicators,
           )
           SettingsSwitchRow(
-            title = "Auto-download files over Wi-Fi",
-            subtitle = "Automatically retrieve shared media on Wi-Fi",
+            title = s.autoDownloadWifiTitle,
+            subtitle = s.autoDownloadWifiSub,
             checked = settings.autoDownloadOverWifi,
             enabled = settings.rcsEnabled,
             onCheckedChange = viewModel::setAutoDownloadOverWifi,
@@ -309,67 +337,66 @@ fun SettingsScreen(
 
         SettingsSection.SPAM -> {
           SettingsSwitchRow(
-            title = "Enable spam protection",
-            subtitle = "Automatically filter messages matching your custom rules",
+            title = s.enableSpamProtectionTitle,
+            subtitle = s.enableSpamProtectionSub,
             checked = settings.spamProtectionEnabled,
             onCheckedChange = viewModel::setSpamProtectionEnabled,
             testTag = "spam_protection_master_switch",
           )
           SettingsSwitchRow(
-            title = "Silent filtering to Spam & blocked",
-            subtitle = "Suppress sound, vibration, and notifications for matched spam",
+            title = s.silentFilteringTitle,
+            subtitle = s.silentFilteringSub,
             checked = settings.silentSpamFiltering,
             enabled = settings.spamProtectionEnabled,
             onCheckedChange = viewModel::setSilentSpamFiltering,
           )
           SettingsSwitchRow(
-            title = "Block unknown senders",
-            subtitle = "Filter numbers not saved in your device contacts",
+            title = s.blockUnknownSendersTitle,
+            subtitle = s.blockUnknownSendersSub,
             checked = settings.blockUnknownSenders,
             enabled = settings.spamProtectionEnabled,
             onCheckedChange = viewModel::setBlockUnknownSenders,
           )
           HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
-          SettingsCategoryHeader("Spam retention & rules")
+          SettingsCategoryHeader(s.catSpamRetention)
           SettingsActionRow(
             icon = Icons.Default.AutoDelete,
-            title = "Auto-purge Spam & blocked",
+            title = s.autoPurgeTitle,
             subtitle =
-              if (settings.autoPurgeSpamDays == 0) "Off • Keep spam messages until manually deleted"
-              else "Automatically delete spam older than ${settings.autoPurgeSpamDays} days",
+              if (settings.autoPurgeSpamDays == 0) s.autoPurgeOffSub
+              else s.autoPurgeDaysSub(settings.autoPurgeSpamDays),
             onClick = { showAutoPurgeDialog = true },
             testTag = "settings_auto_purge_row",
           )
           if (settings.autoPurgeSpamDays > 0) {
             SettingsActionRow(
               icon = Icons.Default.DeleteSweep,
-              title = "Purge expired spam now",
-              subtitle = "Remove spam threads older than ${settings.autoPurgeSpamDays} days",
+              title = s.purgeExpiredNowTitle,
+              subtitle = s.purgeExpiredNowSub(settings.autoPurgeSpamDays),
               onClick = viewModel::purgeExpiredSpamNow,
             )
           }
           SettingsActionRow(
             icon = Icons.Default.Shield,
-            title = "Manage blocking rules & blocked numbers",
-            subtitle =
-              "$activeRuleCount active rule(s) • Prefixes, suffixes, series, keywords & links",
+            title = s.manageRulesSettingsTitle,
+            subtitle = s.manageRulesSettingsSub(activeRuleCount),
             trailingChevron = true,
             onClick = onOpenBlockingRules,
             testTag = "settings_manage_rules_row",
           )
           HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
-          SettingsCategoryHeader("Rule backup & restore")
+          SettingsCategoryHeader(s.catRuleBackup)
           SettingsActionRow(
             icon = Icons.Default.FileUpload,
-            title = "Export blocking rules (JSON)",
-            subtitle = "Save all custom rules and trusted senders to a backup file",
+            title = s.exportRulesSettingsTitle,
+            subtitle = s.exportRulesSettingsSub,
             onClick = { exportLauncher.launch("sk-messages-rules-backup.json") },
             testTag = "settings_export_rules_row",
           )
           SettingsActionRow(
             icon = Icons.Default.FileDownload,
-            title = "Import blocking rules (JSON)",
-            subtitle = "Restore rules from a previously exported backup file",
+            title = s.importRulesSettingsTitle,
+            subtitle = s.importRulesSettingsSub,
             onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) },
             testTag = "settings_import_rules_row",
           )
@@ -378,14 +405,14 @@ fun SettingsScreen(
         SettingsSection.SWIPE -> {
           SettingsActionRow(
             icon = Icons.Default.Swipe,
-            title = "Swipe left",
-            subtitle = settings.swipeLeftAction.label,
+            title = s.swipeLeftTitle,
+            subtitle = settings.swipeLeftAction.localizedLabel(s.isFarsi),
             onClick = { showSwipeLeftDialog = true },
           )
           SettingsActionRow(
             icon = Icons.Default.Swipe,
-            title = "Swipe right",
-            subtitle = settings.swipeRightAction.label,
+            title = s.swipeRightTitle,
+            subtitle = settings.swipeRightAction.localizedLabel(s.isFarsi),
             onClick = { showSwipeRightDialog = true },
           )
         }
@@ -393,39 +420,39 @@ fun SettingsScreen(
         SettingsSection.ADVANCED -> {
           SettingsActionRow(
             icon = Icons.Default.Sms,
-            title = "Group messaging",
-            subtitle = settings.groupMessagingMode.label,
+            title = s.groupMessagingTitle,
+            subtitle = settings.groupMessagingMode.localizedLabel(s.isFarsi),
             onClick = { showGroupMmsDialog = true },
           )
           SettingsSwitchRow(
-            title = "Auto-download MMS",
-            subtitle = "Automatically retrieve MMS messages when mobile data is on",
+            title = s.autoDownloadMmsTitle,
+            subtitle = s.autoDownloadMmsSub,
             checked = settings.autoDownloadMms,
             onCheckedChange = viewModel::setAutoDownloadMms,
           )
           SettingsSwitchRow(
-            title = "Auto-download MMS when roaming",
-            subtitle = "Additional carrier charges may apply",
+            title = s.autoDownloadMmsRoamingTitle,
+            subtitle = s.autoDownloadMmsRoamingSub,
             checked = settings.autoDownloadMmsRoaming,
             onCheckedChange = viewModel::setAutoDownloadMmsRoaming,
           )
           SettingsSwitchRow(
-            title = "Use simple characters",
-            subtitle = "Convert accented characters in outgoing SMS messages",
+            title = s.useSimpleCharsTitle,
+            subtitle = s.useSimpleCharsSub,
             checked = settings.useSimpleCharacters,
             onCheckedChange = viewModel::setUseSimpleCharacters,
           )
           SettingsSwitchRow(
-            title = "Get SMS delivery reports",
-            subtitle = "Request delivery confirmation for outgoing SMS",
+            title = s.deliveryReportsTitle,
+            subtitle = s.deliveryReportsSub,
             checked = settings.deliveryReports,
             onCheckedChange = viewModel::setDeliveryReports,
           )
           HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
           SettingsActionRow(
             icon = Icons.Default.Sync,
-            title = "Sync device SMS inbox",
-            subtitle = "Import existing SMS threads from Android Telephony storage",
+            title = s.syncDeviceSmsTitle,
+            subtitle = s.syncDeviceSmsSub,
             onClick = onSyncDeviceSms,
           )
         }
@@ -433,13 +460,29 @@ fun SettingsScreen(
     }
   }
 
+  if (showLanguageDialog) {
+    RadioOptionDialog(
+      title = s.languageDialogTitle,
+      options = AppLanguage.entries,
+      selected = settings.appLanguage,
+      labelOf = { it.localizedLabel(s.isFarsi) },
+      cancelLabel = s.cancel,
+      onSelect = {
+        viewModel.setAppLanguage(it)
+        showLanguageDialog = false
+      },
+      onDismiss = { showLanguageDialog = false },
+    )
+  }
+
   if (showAutoPurgeDialog) {
     val options = listOf(0, 7, 14, 30)
     RadioOptionDialog(
-      title = "Auto-purge Spam & blocked",
+      title = s.autoPurgeTitle,
       options = options,
       selected = settings.autoPurgeSpamDays,
-      labelOf = { days -> if (days == 0) "Off (keep forever)" else "After $days days" },
+      labelOf = { days -> if (days == 0) s.autoPurgeOffOption else s.autoPurgeAfterDaysOption(days) },
+      cancelLabel = s.cancel,
       onSelect = {
         viewModel.setAutoPurgeSpamDays(it)
         showAutoPurgeDialog = false
@@ -450,10 +493,11 @@ fun SettingsScreen(
 
   if (showThemeDialog) {
     RadioOptionDialog(
-      title = "Choose theme",
+      title = s.chooseThemeTitle,
       options = ThemeMode.entries,
       selected = settings.themeMode,
-      labelOf = { it.label },
+      labelOf = { it.localizedLabel(s.isFarsi) },
+      cancelLabel = s.cancel,
       onSelect = {
         viewModel.updateThemeMode(it)
         showThemeDialog = false
@@ -464,10 +508,11 @@ fun SettingsScreen(
 
   if (showBubblesDialog) {
     RadioOptionDialog(
-      title = "Bubbles",
+      title = s.bubblesTitle,
       options = BubblesMode.entries,
       selected = settings.bubblesMode,
-      labelOf = { it.label },
+      labelOf = { it.localizedLabel(s.isFarsi) },
+      cancelLabel = s.cancel,
       onSelect = {
         viewModel.setBubblesMode(it)
         showBubblesDialog = false
@@ -478,10 +523,11 @@ fun SettingsScreen(
 
   if (showPreviewDialog) {
     RadioOptionDialog(
-      title = "Automatic previews",
+      title = s.automaticPreviewsTitle,
       options = AutomaticPreviewMode.entries,
       selected = settings.automaticPreviews,
-      labelOf = { it.label },
+      labelOf = { it.localizedLabel(s.isFarsi) },
+      cancelLabel = s.cancel,
       onSelect = {
         viewModel.setAutomaticPreviews(it)
         showPreviewDialog = false
@@ -492,10 +538,11 @@ fun SettingsScreen(
 
   if (showNotifPreviewDialog) {
     RadioOptionDialog(
-      title = "Notification preview",
+      title = s.notificationPreviewTitle,
       options = NotificationPreviewMode.entries,
       selected = settings.notificationPreviewMode,
-      labelOf = { it.label },
+      labelOf = { it.localizedLabel(s.isFarsi) },
+      cancelLabel = s.cancel,
       onSelect = {
         viewModel.setNotificationPreviewMode(it)
         showNotifPreviewDialog = false
@@ -506,10 +553,11 @@ fun SettingsScreen(
 
   if (showSwipeLeftDialog) {
     RadioOptionDialog(
-      title = "Swipe left action",
+      title = s.swipeLeftDialogTitle,
       options = SwipeAction.entries,
       selected = settings.swipeLeftAction,
-      labelOf = { it.label },
+      labelOf = { it.localizedLabel(s.isFarsi) },
+      cancelLabel = s.cancel,
       onSelect = {
         viewModel.setSwipeLeftAction(it)
         showSwipeLeftDialog = false
@@ -520,10 +568,11 @@ fun SettingsScreen(
 
   if (showSwipeRightDialog) {
     RadioOptionDialog(
-      title = "Swipe right action",
+      title = s.swipeRightDialogTitle,
       options = SwipeAction.entries,
       selected = settings.swipeRightAction,
-      labelOf = { it.label },
+      labelOf = { it.localizedLabel(s.isFarsi) },
+      cancelLabel = s.cancel,
       onSelect = {
         viewModel.setSwipeRightAction(it)
         showSwipeRightDialog = false
@@ -534,10 +583,11 @@ fun SettingsScreen(
 
   if (showGroupMmsDialog) {
     RadioOptionDialog(
-      title = "Group messaging",
+      title = s.groupMessagingTitle,
       options = GroupMessagingMode.entries,
       selected = settings.groupMessagingMode,
-      labelOf = { it.label },
+      labelOf = { it.localizedLabel(s.isFarsi) },
+      cancelLabel = s.cancel,
       onSelect = {
         viewModel.setGroupMessagingMode(it)
         showGroupMmsDialog = false
@@ -549,22 +599,23 @@ fun SettingsScreen(
   if (showCountryDialog) {
     var search by remember { mutableStateOf("") }
     val countries =
-      remember(search) {
+      remember(search, s.isFarsi) {
         CountryCatalog.countries.filter {
           search.isBlank() ||
             it.name.contains(search, ignoreCase = true) ||
+            it.localizedName(s.isFarsi).contains(search, ignoreCase = true) ||
             it.dialCode.contains(search)
         }
       }
     AlertDialog(
       onDismissRequest = { showCountryDialog = false },
-      title = { Text("Your current country") },
+      title = { Text(s.currentCountryTitle) },
       text = {
         Column(modifier = Modifier.height(360.dp)) {
           OutlinedTextField(
             value = search,
             onValueChange = { search = it },
-            label = { Text("Search country or dial code") },
+            label = { Text(s.searchCountryLabel) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
           )
@@ -590,7 +641,7 @@ fun SettingsScreen(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                  text = "${country.name} (${country.dialCode})",
+                  text = "${country.localizedName(s.isFarsi)} (${country.dialCode})",
                   style = MaterialTheme.typography.bodyMedium,
                 )
               }
@@ -599,7 +650,7 @@ fun SettingsScreen(
         }
       },
       confirmButton = {
-        TextButton(onClick = { showCountryDialog = false }) { Text("Close") }
+        TextButton(onClick = { showCountryDialog = false }) { Text(s.close) }
       },
     )
   }
@@ -710,6 +761,7 @@ private fun <T> RadioOptionDialog(
   options: List<T>,
   selected: T,
   labelOf: (T) -> String,
+  cancelLabel: String,
   onSelect: (T) -> Unit,
   onDismiss: () -> Unit,
 ) {
@@ -733,6 +785,6 @@ private fun <T> RadioOptionDialog(
         }
       }
     },
-    confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    confirmButton = { TextButton(onClick = onDismiss) { Text(cancelLabel) } },
   )
 }

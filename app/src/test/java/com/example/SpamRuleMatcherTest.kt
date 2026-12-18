@@ -249,4 +249,74 @@ class SpamRuleMatcherTest {
       )
     assertFalse(result.isMatched)
   }
+
+  @Test
+  fun analyzerDetectsFarsiSpamKeywordsAndFormatsBilingualReasons() {
+    val spamConvs =
+      listOf(
+        ConversationEntity(
+          id = 10,
+          address = "09123450000",
+          normalizedAddress = "+989123450000",
+          folder = ConversationFolder.SPAM,
+        ),
+        ConversationEntity(
+          id = 11,
+          address = "09129990000",
+          normalizedAddress = "+989129990000",
+          folder = ConversationFolder.SPAM,
+        ),
+      )
+    val spamMsgs =
+      listOf(
+        MessageEntity(
+          id = 10,
+          conversationId = 10,
+          address = "09123450000",
+          body = "تبریک! شما برنده جایزه قرعه‌کشی فوری شدید. کلیک کنید.",
+          direction = MessageDirection.INCOMING,
+          isSpamFiltered = true,
+        ),
+        MessageEntity(
+          id = 11,
+          conversationId = 11,
+          address = "09129990000",
+          body = "جایزه ویژه قرعه‌کشی و وام فوری آماده دریافت است.",
+          direction = MessageDirection.INCOMING,
+          isSpamFiltered = true,
+        ),
+      )
+    val inboxMsgs =
+      listOf(
+        MessageEntity(
+          id = 12,
+          conversationId = 12,
+          address = "+989121112233",
+          body = "سلام، ساعت ۵ قرار داریم؟",
+          direction = MessageDirection.INCOMING,
+          isSpamFiltered = false,
+        )
+      )
+
+    val report =
+      SpamPatternAnalyzer.analyze(
+        spamConversations = spamConvs,
+        spamMessages = spamMsgs,
+        inboxMessages = inboxMsgs,
+        existingRules = emptyList(),
+        defaultCountryDialCode = "+98",
+        isFarsi = true,
+      )
+
+    assertTrue(report.suggestions.any { it.suggestedRule.ruleType == RuleType.KEYWORD })
+    assertTrue(report.suggestions.any { it.suggestedRule.ruleType == RuleType.SUFFIX })
+    assertTrue(report.averageSpamRiskScore >= 40)
+
+    val suffixRule =
+      BlockingRuleEntity(id = 15, label = "", ruleType = RuleType.SUFFIX, pattern = "0000")
+    val enReason = SpamRuleMatcher.formatReason(suffixRule, isFarsi = false)
+    val faReason = SpamRuleMatcher.formatReason(suffixRule, isFarsi = true)
+    assertTrue(enReason.contains("0000"))
+    assertTrue(faReason.contains("0000") && faReason != enReason)
+  }
 }

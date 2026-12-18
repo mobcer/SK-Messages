@@ -59,8 +59,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -71,11 +74,13 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.data.preferences.AppLanguage
 import com.example.sms.DefaultSmsHelper
 import com.example.ui.MessagesViewModel
 import com.example.ui.components.NewConversationSheet
 import com.example.ui.components.RetroactiveMatchDialog
 import com.example.ui.components.SimulateSmsSheet
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.screens.BlockingRulesScreen
 import com.example.ui.screens.ConversationScreen
 import com.example.ui.screens.InboxScreen
@@ -109,7 +114,11 @@ class MainActivity : ComponentActivity() {
       val viewModel: MessagesViewModel = viewModel()
       val settings by viewModel.settings.collectAsStateWithLifecycle()
 
-      MessagesTheme(themeMode = settings.themeMode, dynamicColor = settings.dynamicColor) {
+      MessagesTheme(
+        themeMode = settings.themeMode,
+        dynamicColor = settings.dynamicColor,
+        appLanguage = settings.appLanguage,
+      ) {
         MessagesAppRoot(
           viewModel = viewModel,
           initialConversationId = initialConversationId,
@@ -135,6 +144,7 @@ private fun MessagesAppRoot(
   initialRecipient: String?,
 ) {
   val context = LocalContext.current
+  val s = LocalAppStrings.current
   val navController = rememberNavController()
   val drawerState = rememberDrawerState(DrawerValue.Closed)
   val snackbarHostState = remember { SnackbarHostState() }
@@ -219,40 +229,67 @@ private fun MessagesAppRoot(
       currentRoute in listOf(AppRoutes.INBOX, AppRoutes.ARCHIVED, AppRoutes.SPAM),
     drawerContent = {
       ModalDrawerSheet {
-        // Branded Lion & Sun Crest Drawer Header
+        // Branded Lion & Sun Crest Drawer Header with quick EN/FA switcher
         Surface(
           color = Color(0xFF132B4F),
           shape = RoundedCornerShape(18.dp),
           modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp),
         ) {
-          Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Image(
-              painter = painterResource(id = R.drawable.ic_sk_lion_sun),
-              contentDescription = "SK Messages Lion and Sun crest",
-              contentScale = ContentScale.Crop,
-              modifier = Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)),
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column {
-              Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
+          Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Image(
+                painter = painterResource(id = R.drawable.ic_sk_lion_sun),
+                contentDescription = s.brandCrestDescription,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)),
               )
-              Text(
-                text = "Smart Pattern Shield",
-                style = MaterialTheme.typography.labelSmall,
-                color = Color(0xFFF3C969),
+              Spacer(modifier = Modifier.width(12.dp))
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = s.appName,
+                  style = MaterialTheme.typography.titleLarge,
+                  fontWeight = FontWeight.Bold,
+                  color = Color.White,
+                )
+                Text(
+                  text = s.brandSubtitle,
+                  style = MaterialTheme.typography.labelSmall,
+                  color = Color(0xFFF3C969),
+                )
+              }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              FilterChip(
+                selected = !s.isFarsi,
+                onClick = { viewModel.setAppLanguage(AppLanguage.ENGLISH) },
+                label = { Text(s.languageShortToggleEn) },
+                colors =
+                  FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = Color(0xFFF3C969),
+                    selectedLabelColor = Color(0xFF132B4F),
+                    containerColor = Color.White.copy(alpha = 0.12f),
+                    labelColor = Color.White,
+                  ),
+                modifier = Modifier.testTag("drawer_lang_en"),
+              )
+              FilterChip(
+                selected = s.isFarsi,
+                onClick = { viewModel.setAppLanguage(AppLanguage.FARSI) },
+                label = { Text("فارسی") },
+                colors =
+                  FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = Color(0xFFF3C969),
+                    selectedLabelColor = Color(0xFF132B4F),
+                    containerColor = Color.White.copy(alpha = 0.12f),
+                    labelColor = Color.White,
+                  ),
+                modifier = Modifier.testTag("drawer_lang_fa"),
               )
             }
           }
         }
         NavigationDrawerItem(
-          label = { Text(stringResource(R.string.nav_messages)) },
+          label = { Text(s.navMessages) },
           icon = { Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null) },
           badge = { if (unreadCount > 0) Badge { Text(unreadCount.toString()) } },
           selected = currentRoute == AppRoutes.INBOX,
@@ -265,7 +302,7 @@ private fun MessagesAppRoot(
           modifier = Modifier.padding(horizontal = 12.dp),
         )
         NavigationDrawerItem(
-          label = { Text(stringResource(R.string.nav_archived)) },
+          label = { Text(s.navArchived) },
           icon = { Icon(Icons.Default.Archive, contentDescription = null) },
           selected = currentRoute == AppRoutes.ARCHIVED,
           onClick = {
@@ -275,7 +312,7 @@ private fun MessagesAppRoot(
           modifier = Modifier.padding(horizontal = 12.dp),
         )
         NavigationDrawerItem(
-          label = { Text(stringResource(R.string.nav_spam_blocked)) },
+          label = { Text(s.navSpamBlocked) },
           icon = {
             Icon(
               Icons.Default.Shield,
@@ -292,7 +329,7 @@ private fun MessagesAppRoot(
           modifier = Modifier.padding(horizontal = 12.dp),
         )
         NavigationDrawerItem(
-          label = { Text(stringResource(R.string.nav_blocking_rules)) },
+          label = { Text(s.navBlockingRules) },
           icon = { Icon(Icons.Default.Tune, contentDescription = null) },
           badge = { if (activeRuleCount > 0) Badge { Text(activeRuleCount.toString()) } },
           selected = currentRoute == AppRoutes.RULES,
@@ -304,7 +341,7 @@ private fun MessagesAppRoot(
         )
         HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
         NavigationDrawerItem(
-          label = { Text(stringResource(R.string.mark_all_as_read)) },
+          label = { Text(s.markAllAsRead) },
           icon = { Icon(Icons.Default.MarkEmailRead, contentDescription = null) },
           selected = false,
           onClick = {
@@ -314,7 +351,7 @@ private fun MessagesAppRoot(
           modifier = Modifier.padding(horizontal = 12.dp),
         )
         NavigationDrawerItem(
-          label = { Text(stringResource(R.string.simulate_sms)) },
+          label = { Text(s.simulateSms) },
           icon = { Icon(Icons.Default.Science, contentDescription = null) },
           selected = false,
           onClick = {
@@ -324,7 +361,7 @@ private fun MessagesAppRoot(
           modifier = Modifier.padding(horizontal = 12.dp),
         )
         NavigationDrawerItem(
-          label = { Text(stringResource(R.string.nav_settings)) },
+          label = { Text(s.navSettings) },
           icon = { Icon(Icons.Default.Settings, contentDescription = null) },
           selected = currentRoute?.startsWith("settings") == true,
           onClick = {
@@ -360,7 +397,7 @@ private fun MessagesAppRoot(
               Row(modifier = Modifier.fillMaxSize()) {
                 Box(modifier = Modifier.width(380.dp).fillMaxHeight()) {
                   InboxScreen(
-                    title = "SK Messages",
+                    title = s.appName,
                     isArchivedView = false,
                     conversations = inboxConversations,
                     settings = settings,
@@ -448,7 +485,7 @@ private fun MessagesAppRoot(
               }
             } else {
               InboxScreen(
-                title = "SK Messages",
+                title = s.appName,
                 isArchivedView = false,
                 conversations = inboxConversations,
                 settings = settings,
@@ -489,7 +526,7 @@ private fun MessagesAppRoot(
 
           composable(AppRoutes.ARCHIVED) {
             InboxScreen(
-              title = "Archived",
+              title = s.navArchived,
               isArchivedView = true,
               conversations = archivedConversations,
               settings = settings,

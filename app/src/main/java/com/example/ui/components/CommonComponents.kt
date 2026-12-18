@@ -71,6 +71,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -81,6 +82,9 @@ import com.example.domain.spam.PhoneNumberNormalizer
 import com.example.sms.DefaultSmsHelper
 import com.example.sms.DeviceContact
 import com.example.ui.PendingRetroactiveMatch
+import com.example.ui.i18n.AppStrings
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.i18n.localizedLabel
 import com.example.ui.theme.AvatarColors
 import com.example.ui.theme.MonoFontFamily
 import java.text.SimpleDateFormat
@@ -97,6 +101,7 @@ fun ContactAvatar(
   isSelected: Boolean = false,
   size: Dp = 46.dp,
 ) {
+  val s = LocalAppStrings.current
   val bgColor =
     when {
       isSelected -> MaterialTheme.colorScheme.primary
@@ -118,14 +123,14 @@ fun ContactAvatar(
       isSelected ->
         Icon(
           imageVector = Icons.Default.Check,
-          contentDescription = "Selected",
+          contentDescription = s.selectedDesc,
           tint = contentColor,
           modifier = Modifier.size(22.dp),
         )
       isSpam ->
         Icon(
           imageVector = Icons.Default.Shield,
-          contentDescription = "Spam & blocked",
+          contentDescription = s.navSpamBlocked,
           tint = contentColor,
           modifier = Modifier.size(22.dp),
         )
@@ -168,8 +173,10 @@ fun ConversationListItem(
   onSwipe: (SwipeAction) -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val s = LocalAppStrings.current
   val isSpam = conversation.folder == ConversationFolder.SPAM
   val isUnread = conversation.unreadCount > 0 && !isSpam
+  val isNumericTitle = conversation.contactName.isNullOrBlank()
   val displayTitle =
     conversation.contactName?.takeIf { it.isNotBlank() }
       ?: PhoneNumberNormalizer.formatForDisplay(conversation.address)
@@ -235,7 +242,10 @@ fun ConversationListItem(
         ) {
           Text(
             text = displayTitle,
-            style = MaterialTheme.typography.titleMedium,
+            style =
+              if (isNumericTitle)
+                MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Ltr)
+              else MaterialTheme.typography.titleMedium,
             fontWeight = if (isUnread) FontWeight.Bold else FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
@@ -247,7 +257,7 @@ fun ConversationListItem(
             if (conversation.isPinned) {
               Icon(
                 imageVector = Icons.Default.PushPin,
-                contentDescription = "Pinned",
+                contentDescription = s.pinnedDesc,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(14.dp).padding(end = 4.dp),
               )
@@ -255,13 +265,13 @@ fun ConversationListItem(
             if (conversation.isMuted) {
               Icon(
                 imageVector = Icons.AutoMirrored.Filled.VolumeOff,
-                contentDescription = "Muted",
+                contentDescription = s.mutedDesc,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(14.dp).padding(end = 4.dp),
               )
             }
             Text(
-              text = formatRelativeTimestamp(conversation.lastMessageTimestamp),
+              text = formatRelativeTimestamp(conversation.lastMessageTimestamp, s),
               style = MaterialTheme.typography.bodySmall,
               fontWeight = if (isUnread) FontWeight.SemiBold else FontWeight.Normal,
               color =
@@ -276,7 +286,7 @@ fun ConversationListItem(
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Text(
-            text = conversation.snippet.ifBlank { "No messages yet" },
+            text = conversation.snippet.ifBlank { s.noMessagesYet },
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = if (isUnread) FontWeight.SemiBold else FontWeight.Normal,
             color =
@@ -354,7 +364,7 @@ fun ConversationListItem(
         ) {
           Icon(
             imageVector = icon,
-            contentDescription = action.label,
+            contentDescription = action.localizedLabel(s.isFarsi),
             tint = MaterialTheme.colorScheme.onSurface,
           )
         }
@@ -373,11 +383,12 @@ fun SimulateSmsSheet(
   onEvaluatePreview: (String, String) -> String?,
   onSimulate: (String, String) -> Unit,
 ) {
+  val s = LocalAppStrings.current
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   var sender by remember { mutableStateOf("+18005550142") }
   var body by remember { mutableStateOf("URGENT: Claim your gift card reward at bit.ly/claim99") }
 
-  val matchedReason = remember(sender, body) { onEvaluatePreview(sender, body) }
+  val matchedReason = remember(sender, body, s.isFarsi) { onEvaluatePreview(sender, body) }
 
   ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
     Column(
@@ -392,13 +403,12 @@ fun SimulateSmsSheet(
         )
         Spacer(modifier = Modifier.width(8.dp))
         Text(
-          text = "Incoming SMS Simulator",
+          text = s.simulatorTitle,
           style = MaterialTheme.typography.titleLarge,
         )
       }
       Text(
-        text =
-          "Test number patterns, country codes, keywords, and links with a simulated incoming SMS.",
+        text = s.simulatorSubtitle,
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
@@ -407,15 +417,7 @@ fun SimulateSmsSheet(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
       ) {
-        val presets =
-          listOf(
-            Triple("+18005550142", "Toll-free +1800", "FINAL NOTICE: Claim your gift card at bit.ly/claim"),
-            Triple("+447700900123", "UK +44", "Parcel delivery fee overdue. Pay at tinyurl.com/pkg"),
-            Triple("+15550148", "Series 0100–0199", "Pre-approved loan waiting! Reply YES."),
-            Triple("09123450000", "Suffix 0000", "Limited bonus reward expires tonight."),
-            Triple("+14155552671", "OTP code", "Your verification code is 739204. Do not share."),
-          )
-        presets.forEach { (num, label, sampleBody) ->
+        s.simulatorPresets.forEach { (num, label, sampleBody) ->
           AssistChip(
             onClick = {
               sender = num
@@ -429,8 +431,12 @@ fun SimulateSmsSheet(
       OutlinedTextField(
         value = sender,
         onValueChange = { sender = it },
-        label = { Text("Sender phone number") },
-        textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = MonoFontFamily),
+        label = { Text(s.senderPhoneNumber) },
+        textStyle =
+          MaterialTheme.typography.bodyLarge.copy(
+            fontFamily = MonoFontFamily,
+            textDirection = TextDirection.Ltr,
+          ),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
         singleLine = true,
         modifier = Modifier.fillMaxWidth().testTag("simulator_sender_input"),
@@ -439,7 +445,7 @@ fun SimulateSmsSheet(
       OutlinedTextField(
         value = body,
         onValueChange = { body = it },
-        label = { Text("Message body") },
+        label = { Text(s.messageBodyLabel) },
         minLines = 2,
         maxLines = 4,
         modifier = Modifier.fillMaxWidth().testTag("simulator_body_input"),
@@ -468,8 +474,8 @@ fun SimulateSmsSheet(
           Column {
             Text(
               text =
-                if (matchedReason != null) "Would filter silently to Spam & blocked"
-                else "Would deliver to Inbox",
+                if (matchedReason != null) s.wouldFilterSpam
+                else s.wouldDeliverInbox,
               style = MaterialTheme.typography.titleSmall,
               color = MaterialTheme.colorScheme.onSurface,
             )
@@ -492,7 +498,7 @@ fun SimulateSmsSheet(
         enabled = sender.isNotBlank() && body.isNotBlank(),
         modifier = Modifier.fillMaxWidth().height(48.dp).testTag("simulator_deliver_button"),
       ) {
-        Text("Simulate incoming message")
+        Text(s.simulateIncomingBtn)
       }
     }
   }
@@ -507,6 +513,7 @@ fun NewConversationSheet(
   onDismiss: () -> Unit,
   onStartChat: (String, String?) -> Unit,
 ) {
+  val s = LocalAppStrings.current
   val context = LocalContext.current
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   var queryOrNumber by remember { mutableStateOf("") }
@@ -546,11 +553,11 @@ fun NewConversationSheet(
       modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      Text(text = "New conversation", style = MaterialTheme.typography.titleLarge)
+      Text(text = s.newConversationTitle, style = MaterialTheme.typography.titleLarge)
       OutlinedTextField(
         value = queryOrNumber,
         onValueChange = { queryOrNumber = it },
-        label = { Text("Type a name or phone number") },
+        label = { Text(s.typeNameOrNumber) },
         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
         singleLine = true,
         modifier = Modifier.fillMaxWidth().testTag("new_chat_number_input"),
@@ -564,7 +571,7 @@ fun NewConversationSheet(
           },
           modifier = Modifier.fillMaxWidth().height(48.dp).testTag("new_chat_confirm_button"),
         ) {
-          Text("Send message to ${queryOrNumber.trim()}")
+          Text(s.sendMessageTo(queryOrNumber.trim()))
         }
       }
 
@@ -585,12 +592,12 @@ fun NewConversationSheet(
             )
             Spacer(modifier = Modifier.width(10.dp))
             Text(
-              text = "Allow contacts access to pick from your phonebook",
+              text = s.allowContactsPrompt,
               style = MaterialTheme.typography.bodySmall,
               modifier = Modifier.weight(1f),
             )
             TextButton(onClick = { permLauncher.launch(Manifest.permission.READ_CONTACTS) }) {
-              Text("Allow")
+              Text(s.allow)
             }
           }
         }
@@ -598,7 +605,7 @@ fun NewConversationSheet(
 
       if (mergedContacts.isNotEmpty()) {
         Text(
-          text = if (deviceContacts.isNotEmpty()) "Contacts" else "Recent contacts",
+          text = if (deviceContacts.isNotEmpty()) s.contactsHeader else s.recentContactsHeader,
           style = MaterialTheme.typography.labelLarge,
           color = MaterialTheme.colorScheme.primary,
         )
@@ -632,7 +639,11 @@ fun NewConversationSheet(
                 )
                 Text(
                   text = contact.phoneNumber,
-                  style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
+                  style =
+                    MaterialTheme.typography.bodySmall.copy(
+                      fontFamily = MonoFontFamily,
+                      textDirection = TextDirection.Ltr,
+                    ),
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
               }
@@ -653,6 +664,7 @@ fun RetroactiveMatchDialog(
   onConfirmMove: () -> Unit,
   onKeepInInbox: () -> Unit,
 ) {
+  val s = LocalAppStrings.current
   AlertDialog(
     onDismissRequest = onKeepInInbox,
     icon = {
@@ -664,15 +676,14 @@ fun RetroactiveMatchDialog(
     },
     title = {
       Text(
-        text = "Move ${pending.matches.size} existing conversation(s) to Spam?",
+        text = s.moveExistingDialogTitle(pending.matches.size),
         style = MaterialTheme.typography.titleLarge,
       )
     },
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-          text =
-            "Your rule (${pending.rule.label.ifBlank { pending.rule.pattern }}) matches existing messages:",
+          text = s.moveExistingDialogBody(pending.rule.label.ifBlank { pending.rule.pattern }),
           style = MaterialTheme.typography.bodyMedium,
         )
         pending.matches.take(4).forEach { conv ->
@@ -683,14 +694,18 @@ fun RetroactiveMatchDialog(
           ) {
             Text(
               text = conv.contactName?.let { "$it (${conv.address})" } ?: conv.address,
-              style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
+              style =
+                MaterialTheme.typography.bodySmall.copy(
+                  fontFamily = MonoFontFamily,
+                  textDirection = TextDirection.Ltr,
+                ),
               modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
             )
           }
         }
         if (pending.matches.size > 4) {
           Text(
-            text = "and ${pending.matches.size - 4} more...",
+            text = s.andMoreCount(pending.matches.size - 4),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -702,20 +717,21 @@ fun RetroactiveMatchDialog(
         onClick = onConfirmMove,
         modifier = Modifier.testTag("retroactive_move_button"),
       ) {
-        Text("Move to Spam & blocked")
+        Text(s.moveToSpamBtn)
       }
     },
-    dismissButton = { OutlinedButton(onClick = onKeepInInbox) { Text("Future only") } },
+    dismissButton = { OutlinedButton(onClick = onKeepInInbox) { Text(s.futureOnlyBtn) } },
   )
 }
 
-fun formatRelativeTimestamp(timestamp: Long): String {
+fun formatRelativeTimestamp(timestamp: Long, s: AppStrings? = null): String {
   val now = System.currentTimeMillis()
   val diff = now - timestamp
+  val locale = if (s?.isFarsi == true) Locale("fa") else Locale.getDefault()
   return when {
-    diff < 60_000L -> "Now"
-    diff < 86_400_000L -> SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(timestamp))
-    diff < 604_800_000L -> SimpleDateFormat("EEE", Locale.getDefault()).format(Date(timestamp))
-    else -> SimpleDateFormat("MMM d", Locale.getDefault()).format(Date(timestamp))
+    diff < 60_000L -> s?.nowLabel ?: "Now"
+    diff < 86_400_000L -> SimpleDateFormat("h:mm a", locale).format(Date(timestamp))
+    diff < 604_800_000L -> SimpleDateFormat("EEE", locale).format(Date(timestamp))
+    else -> SimpleDateFormat("MMM d", locale).format(Date(timestamp))
   }
 }

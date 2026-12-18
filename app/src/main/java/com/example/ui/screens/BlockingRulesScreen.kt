@@ -80,17 +80,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
-import com.example.R
 import com.example.data.local.BlockingRuleEntity
 import com.example.data.local.WhitelistedSenderEntity
 import com.example.domain.spam.CountryCatalog
 import com.example.domain.spam.PhoneNumberNormalizer
 import com.example.domain.spam.RuleType
 import com.example.domain.spam.SpamRuleMatcher
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.i18n.localizedDescription
+import com.example.ui.i18n.localizedName
+import com.example.ui.i18n.localizedShortTag
 import com.example.ui.theme.MonoFontFamily
 import kotlinx.coroutines.launch
 
@@ -113,6 +116,7 @@ fun BlockingRulesScreen(
   onShowMessage: (String) -> Unit,
 ) {
   val context = LocalContext.current
+  val s = LocalAppStrings.current
   val scope = rememberCoroutineScope()
   var selectedTab by remember { mutableIntStateOf(0) }
   var editingRule by remember { mutableStateOf<BlockingRuleEntity?>(null) }
@@ -140,14 +144,14 @@ fun BlockingRulesScreen(
           ),
         navigationIcon = {
           IconButton(onClick = onBack, modifier = Modifier.testTag("rules_back_button")) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = s.back)
           }
         },
         title = {
           Column {
-            Text("Blocked numbers & rules", style = MaterialTheme.typography.titleLarge)
+            Text(s.blockedNumbersAndRulesTitle, style = MaterialTheme.typography.titleLarge)
             Text(
-              text = "Prefixes, suffixes, series, keywords, links & exceptions",
+              text = s.blockedRulesSubtitle,
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -158,21 +162,21 @@ fun BlockingRulesScreen(
             onClick = { exportLauncher.launch("sk-messages-rules-backup.json") },
             modifier = Modifier.testTag("export_rules_button"),
           ) {
-            Icon(Icons.Default.FileUpload, contentDescription = "Export rules JSON")
+            Icon(Icons.Default.FileUpload, contentDescription = s.exportRulesJsonDesc)
           }
           Box {
             IconButton(
               onClick = { overflowExpanded = true },
               modifier = Modifier.testTag("rules_overflow_button"),
             ) {
-              Icon(Icons.Default.MoreVert, contentDescription = "Rule backup options")
+              Icon(Icons.Default.MoreVert, contentDescription = s.ruleBackupOptionsDesc)
             }
             DropdownMenu(
               expanded = overflowExpanded,
               onDismissRequest = { overflowExpanded = false },
             ) {
               DropdownMenuItem(
-                text = { Text("Export rules to JSON file") },
+                text = { Text(s.exportRulesJsonFile) },
                 leadingIcon = { Icon(Icons.Default.FileUpload, contentDescription = null) },
                 onClick = {
                   overflowExpanded = false
@@ -180,7 +184,7 @@ fun BlockingRulesScreen(
                 },
               )
               DropdownMenuItem(
-                text = { Text("Import rules from JSON file") },
+                text = { Text(s.importRulesJsonFile) },
                 leadingIcon = { Icon(Icons.Default.FileDownload, contentDescription = null) },
                 onClick = {
                   overflowExpanded = false
@@ -188,7 +192,7 @@ fun BlockingRulesScreen(
                 },
               )
               DropdownMenuItem(
-                text = { Text("Copy rules JSON to clipboard") },
+                text = { Text(s.copyRulesJsonClipboard) },
                 leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
                 onClick = {
                   overflowExpanded = false
@@ -196,8 +200,8 @@ fun BlockingRulesScreen(
                     val json = onGetRulesJson()
                     val clipboard =
                       context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                    clipboard?.setPrimaryClip(ClipData.newPlainText("SK Messages Rules", json))
-                    onShowMessage("Copied ${rules.size} rules JSON to clipboard")
+                    clipboard?.setPrimaryClip(ClipData.newPlainText(s.appName, json))
+                    onShowMessage(s.copiedRulesClipboardSnackbar(rules.size))
                   }
                 },
               )
@@ -214,7 +218,7 @@ fun BlockingRulesScreen(
             showBuilderSheet = true
           },
           icon = { Icon(Icons.Default.Add, contentDescription = null) },
-          text = { Text(stringResource(R.string.add_blocking_rule)) },
+          text = { Text(s.addBlockingRule) },
           containerColor = MaterialTheme.colorScheme.primaryContainer,
           contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
           modifier = Modifier.navigationBarsPadding().testTag("add_rule_fab"),
@@ -240,12 +244,12 @@ fun BlockingRulesScreen(
             )
             Spacer(modifier = Modifier.width(10.dp))
             Text(
-              text = "Spam protection is paused. Pattern, keyword & country rules are inactive.",
+              text = s.spamPausedBanner,
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onErrorContainer,
               modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = onEnableSpamProtection) { Text("Turn on") }
+            TextButton(onClick = onEnableSpamProtection) { Text(s.turnOn) }
           }
         }
       }
@@ -254,12 +258,12 @@ fun BlockingRulesScreen(
         Tab(
           selected = selectedTab == 0,
           onClick = { selectedTab = 0 },
-          text = { Text("Rules (${rules.size})") },
+          text = { Text(s.tabRules(rules.size)) },
         )
         Tab(
           selected = selectedTab == 1,
           onClick = { selectedTab = 1 },
-          text = { Text("Trusted (${whitelist.size})") },
+          text = { Text(s.tabTrusted(whitelist.size)) },
         )
       }
 
@@ -279,10 +283,9 @@ fun BlockingRulesScreen(
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(48.dp),
               )
-              Text(text = "No blocking rules yet", style = MaterialTheme.typography.titleMedium)
+              Text(text = s.noRulesTitle, style = MaterialTheme.typography.titleMedium)
               Text(
-                text =
-                  "Create guided rules for country codes, prefixes, suffixes, digit series, keywords, links, or allow exceptions.",
+                text = s.noRulesBody,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
@@ -292,7 +295,7 @@ fun BlockingRulesScreen(
                   showBuilderSheet = true
                 }
               ) {
-                Text("Create first rule")
+                Text(s.createFirstRule)
               }
             }
           }
@@ -322,8 +325,7 @@ fun BlockingRulesScreen(
             contentAlignment = Alignment.Center,
           ) {
             Text(
-              text =
-                "Senders you mark as \"Not spam\" appear here so they bypass pattern blocking.",
+              text = s.noWhitelistBody,
               style = MaterialTheme.typography.bodyMedium,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -348,10 +350,14 @@ fun BlockingRulesScreen(
                   Column(modifier = Modifier.weight(1f)) {
                     Text(
                       text = entry.displayAddress,
-                      style = MaterialTheme.typography.titleSmall.copy(fontFamily = MonoFontFamily),
+                      style =
+                        MaterialTheme.typography.titleSmall.copy(
+                          fontFamily = MonoFontFamily,
+                          textDirection = TextDirection.Ltr,
+                        ),
                     )
                     Text(
-                      text = "Always allowed in Inbox",
+                      text = s.alwaysAllowedInInbox,
                       style = MaterialTheme.typography.bodySmall,
                       color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -359,7 +365,7 @@ fun BlockingRulesScreen(
                   IconButton(onClick = { onRemoveWhitelist(entry.normalizedAddress) }) {
                     Icon(
                       imageVector = Icons.Default.DeleteOutline,
-                      contentDescription = "Remove trusted sender",
+                      contentDescription = s.removeTrustedSenderDesc,
                     )
                   }
                 }
@@ -391,11 +397,12 @@ private fun RuleCard(
   onToggle: (Boolean) -> Unit,
   onDelete: () -> Unit,
 ) {
+  val s = LocalAppStrings.current
   val patternPreview =
     when (rule.ruleType) {
       RuleType.ALLOW_EXCEPTION ->
-        if (rule.rangeEnd == "KEYWORD") "Allow text: \"${rule.pattern}\""
-        else "Allow number: ${rule.pattern}"
+        if (rule.rangeEnd == "KEYWORD") s.allowTextPreview(rule.pattern)
+        else s.allowNumberPreview(rule.pattern)
       RuleType.COUNTRY_CODE ->
         if (rule.pattern.startsWith("+")) "${rule.pattern} •••" else "+${rule.pattern} •••"
       RuleType.PREFIX -> "${rule.pattern}*"
@@ -408,8 +415,19 @@ private fun RuleCard(
       RuleType.EXACT -> rule.pattern
       RuleType.KEYWORD -> "\"${rule.pattern}\""
       RuleType.LINK_DOMAIN ->
-        if (rule.pattern.trim() == "*") "Any web link (http / domain)" else rule.pattern
+        if (rule.pattern.trim() == "*") s.anyWebLinkLabel else rule.pattern
     }
+
+  val isNumericPatternPreview =
+    rule.ruleType in
+      listOf(
+        RuleType.COUNTRY_CODE,
+        RuleType.PREFIX,
+        RuleType.SUFFIX,
+        RuleType.SERIES_CONTAINS,
+        RuleType.NUMBER_RANGE,
+        RuleType.EXACT,
+      ) || (rule.ruleType == RuleType.LINK_DOMAIN && rule.pattern.trim() != "*")
 
   val badgeContainer =
     when (rule.ruleType) {
@@ -449,7 +467,7 @@ private fun RuleCard(
         ) {
           Surface(color = badgeContainer, shape = RoundedCornerShape(8.dp)) {
             Text(
-              text = rule.ruleType.shortTag,
+              text = rule.ruleType.localizedShortTag(s.isFarsi),
               style = MaterialTheme.typography.labelSmall,
               color = badgeContent,
               modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -457,7 +475,7 @@ private fun RuleCard(
           }
           if (rule.matchCount > 0) {
             Text(
-              text = "${rule.matchCount} filtered",
+              text = s.filteredCount(rule.matchCount),
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -465,7 +483,12 @@ private fun RuleCard(
         }
         Text(
           text = patternPreview,
-          style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFontFamily),
+          style =
+            MaterialTheme.typography.titleMedium.copy(
+              fontFamily = MonoFontFamily,
+              textDirection =
+                if (isNumericPatternPreview) TextDirection.Ltr else TextDirection.Content,
+            ),
           fontWeight = FontWeight.SemiBold,
         )
         if (rule.label.isNotBlank()) {
@@ -480,7 +503,7 @@ private fun RuleCard(
       IconButton(onClick = onDelete) {
         Icon(
           imageVector = Icons.Default.DeleteOutline,
-          contentDescription = "Delete rule",
+          contentDescription = s.deleteRuleDesc,
           tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
@@ -496,6 +519,7 @@ fun GuidedRuleBuilderSheet(
   onPreviewDraftMatch: (String, String, BlockingRuleEntity) -> Boolean,
   onSave: (BlockingRuleEntity) -> Unit,
 ) {
+  val s = LocalAppStrings.current
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   var ruleType by remember(initialRule) {
     mutableStateOf(initialRule?.ruleType ?: RuleType.PREFIX)
@@ -515,10 +539,11 @@ fun GuidedRuleBuilderSheet(
   var testBody by remember { mutableStateOf("URGENT: Claim your gift card at bit.ly/claim") }
 
   val filteredCountries =
-    remember(countrySearch) {
+    remember(countrySearch, s.isFarsi) {
       CountryCatalog.countries.filter {
         countrySearch.isBlank() ||
           it.name.contains(countrySearch, ignoreCase = true) ||
+          it.localizedName(s.isFarsi).contains(countrySearch, ignoreCase = true) ||
           it.dialCode.contains(countrySearch)
       }
     }
@@ -594,12 +619,12 @@ fun GuidedRuleBuilderSheet(
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       Text(
-        text = if (initialRule == null) "Create blocking rule" else "Edit blocking rule",
+        text = if (initialRule == null) s.createBlockingRule else s.editBlockingRule,
         style = MaterialTheme.typography.titleLarge,
       )
 
       Text(
-        text = "1. Choose what to match",
+        text = s.stepChooseMatch,
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.primary,
       )
@@ -622,20 +647,21 @@ fun GuidedRuleBuilderSheet(
                 RuleType.SUFFIX -> testNumber = "09123450000"
                 RuleType.NUMBER_RANGE -> testNumber = "+15550148"
                 RuleType.KEYWORD ->
-                  testBody = "URGENT: Claim your gift card at bit.ly/claim"
-                RuleType.LINK_DOMAIN ->
-                  testBody = "Track your parcel at bit.ly/pkg99"
+                  testBody =
+                    if (s.isFarsi) "تبریک! جایزه ویژه شما آماده است bit.ly/claim"
+                    else "URGENT: Claim your gift card at bit.ly/claim"
+                RuleType.LINK_DOMAIN -> testBody = "Track your parcel at bit.ly/pkg99"
                 RuleType.ALLOW_EXCEPTION -> testNumber = "+18005550199"
                 else -> Unit
               }
             },
-            label = { Text(type.shortTag) },
+            label = { Text(type.localizedShortTag(s.isFarsi)) },
           )
         }
       }
 
       Text(
-        text = ruleType.description,
+        text = ruleType.localizedDescription(s.isFarsi),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
@@ -646,12 +672,12 @@ fun GuidedRuleBuilderSheet(
             FilterChip(
               selected = !allowSubtypeKeyword,
               onClick = { allowSubtypeKeyword = false },
-              label = { Text("Trusted number / prefix") },
+              label = { Text(s.trustedNumberPrefixChip) },
             )
             FilterChip(
               selected = allowSubtypeKeyword,
               onClick = { allowSubtypeKeyword = true },
-              label = { Text("Trusted keyword") },
+              label = { Text(s.trustedKeywordChip) },
             )
           }
           OutlinedTextField(
@@ -659,11 +685,15 @@ fun GuidedRuleBuilderSheet(
             onValueChange = { pattern = it },
             label = {
               Text(
-                if (allowSubtypeKeyword) "Allowed phrase (e.g. bank otp)"
-                else "Allowed number or prefix (e.g. +1800555*)"
+                if (allowSubtypeKeyword) s.allowedPhraseLabel else s.allowedNumberPrefixLabel
               )
             },
-            textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = MonoFontFamily),
+            textStyle =
+              MaterialTheme.typography.bodyLarge.copy(
+                fontFamily = MonoFontFamily,
+                textDirection =
+                  if (allowSubtypeKeyword) TextDirection.Content else TextDirection.Ltr,
+              ),
             singleLine = true,
             modifier = Modifier.fillMaxWidth().testTag("rule_pattern_input"),
           )
@@ -673,9 +703,13 @@ fun GuidedRuleBuilderSheet(
           OutlinedTextField(
             value = pattern,
             onValueChange = { pattern = it },
-            label = { Text("Country dial code (e.g. +44, +98, +91)") },
+            label = { Text(s.countryDialCodeLabel) },
             leadingIcon = { Icon(Icons.Default.Public, contentDescription = null) },
-            textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = MonoFontFamily),
+            textStyle =
+              MaterialTheme.typography.bodyLarge.copy(
+                fontFamily = MonoFontFamily,
+                textDirection = TextDirection.Ltr,
+              ),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
             singleLine = true,
             modifier = Modifier.fillMaxWidth().testTag("rule_pattern_input"),
@@ -683,7 +717,7 @@ fun GuidedRuleBuilderSheet(
           OutlinedTextField(
             value = countrySearch,
             onValueChange = { countrySearch = it },
-            label = { Text("Quick pick country") },
+            label = { Text(s.quickPickCountryLabel) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
           )
@@ -695,7 +729,9 @@ fun GuidedRuleBuilderSheet(
               AssistChip(
                 onClick = {
                   pattern = country.dialCode
-                  if (label.isBlank()) label = "${country.name} block"
+                  if (label.isBlank()) {
+                    label = s.countryBlockSuffix(country.localizedName(s.isFarsi))
+                  }
                 },
                 label = { Text("${country.dialCode} ${country.isoCode}") },
               )
@@ -708,15 +744,19 @@ fun GuidedRuleBuilderSheet(
         RuleType.SERIES_CONTAINS -> {
           val fieldLabel =
             when (ruleType) {
-              RuleType.PREFIX -> "Starts with (e.g. +1800 or 0912)"
-              RuleType.SUFFIX -> "Ends with (e.g. 0000 or 99?9)"
-              else -> "Digit series included (e.g. 8888 or 555?12)"
+              RuleType.PREFIX -> s.startsWithLabel
+              RuleType.SUFFIX -> s.endsWithLabel
+              else -> s.seriesContainsLabel
             }
           OutlinedTextField(
             value = pattern,
             onValueChange = { pattern = it },
             label = { Text(fieldLabel) },
-            textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = MonoFontFamily),
+            textStyle =
+              MaterialTheme.typography.bodyLarge.copy(
+                fontFamily = MonoFontFamily,
+                textDirection = TextDirection.Ltr,
+              ),
             singleLine = true,
             modifier = Modifier.fillMaxWidth().testTag("rule_pattern_input"),
           )
@@ -725,12 +765,12 @@ fun GuidedRuleBuilderSheet(
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Text(
-              text = "Wildcard helpers:",
+              text = s.wildcardHelpers,
               style = MaterialTheme.typography.labelMedium,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            AssistChip(onClick = { pattern += "*" }, label = { Text("* any digits") })
-            AssistChip(onClick = { pattern += "?" }, label = { Text("? 1 digit") })
+            AssistChip(onClick = { pattern += "*" }, label = { Text(s.anyDigitsChip) })
+            AssistChip(onClick = { pattern += "?" }, label = { Text(s.oneDigitChip) })
           }
         }
 
@@ -738,8 +778,12 @@ fun GuidedRuleBuilderSheet(
           OutlinedTextField(
             value = rangePrefix,
             onValueChange = { rangePrefix = it },
-            label = { Text("Optional leading prefix (e.g. +1555)") },
-            textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = MonoFontFamily),
+            label = { Text(s.rangePrefixLabel) },
+            textStyle =
+              MaterialTheme.typography.bodyLarge.copy(
+                fontFamily = MonoFontFamily,
+                textDirection = TextDirection.Ltr,
+              ),
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
           )
@@ -747,8 +791,12 @@ fun GuidedRuleBuilderSheet(
             OutlinedTextField(
               value = pattern,
               onValueChange = { pattern = it },
-              label = { Text("Start series (e.g. 0100)") },
-              textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = MonoFontFamily),
+              label = { Text(s.rangeStartLabel) },
+              textStyle =
+                MaterialTheme.typography.bodyLarge.copy(
+                  fontFamily = MonoFontFamily,
+                  textDirection = TextDirection.Ltr,
+                ),
               keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
               singleLine = true,
               modifier = Modifier.weight(1f).testTag("rule_range_start_input"),
@@ -756,8 +804,12 @@ fun GuidedRuleBuilderSheet(
             OutlinedTextField(
               value = rangeEnd,
               onValueChange = { rangeEnd = it },
-              label = { Text("End series (e.g. 0199)") },
-              textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = MonoFontFamily),
+              label = { Text(s.rangeEndLabel) },
+              textStyle =
+                MaterialTheme.typography.bodyLarge.copy(
+                  fontFamily = MonoFontFamily,
+                  textDirection = TextDirection.Ltr,
+                ),
               keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
               singleLine = true,
               modifier = Modifier.weight(1f).testTag("rule_range_end_input"),
@@ -769,8 +821,12 @@ fun GuidedRuleBuilderSheet(
           OutlinedTextField(
             value = pattern,
             onValueChange = { pattern = it },
-            label = { Text("Exact phone number") },
-            textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = MonoFontFamily),
+            label = { Text(s.exactNumberLabel) },
+            textStyle =
+              MaterialTheme.typography.bodyLarge.copy(
+                fontFamily = MonoFontFamily,
+                textDirection = TextDirection.Ltr,
+              ),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
             singleLine = true,
             modifier = Modifier.fillMaxWidth().testTag("rule_pattern_input"),
@@ -781,7 +837,7 @@ fun GuidedRuleBuilderSheet(
           OutlinedTextField(
             value = pattern,
             onValueChange = { pattern = it },
-            label = { Text("Keywords or phrases (comma-separated)") },
+            label = { Text(s.keywordsLabel) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth().testTag("rule_pattern_input"),
           )
@@ -790,17 +846,14 @@ fun GuidedRuleBuilderSheet(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
           ) {
-            Text(
-              text = "Match whole words only",
-              style = MaterialTheme.typography.bodyMedium,
-            )
+            Text(text = s.matchWholeWordsOnly, style = MaterialTheme.typography.bodyMedium)
             Switch(checked = wholeWordOnly, onCheckedChange = { wholeWordOnly = it })
           }
           FlowRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
           ) {
-            listOf("gift card", "claim reward", "overdue", "lottery").forEach { preset ->
+            s.keywordPresets.forEach { preset ->
               AssistChip(onClick = { pattern = preset }, label = { Text(preset) })
             }
           }
@@ -810,9 +863,13 @@ fun GuidedRuleBuilderSheet(
           OutlinedTextField(
             value = pattern,
             onValueChange = { pattern = it },
-            label = { Text("Domain (e.g. bit.ly, tinyurl.com) or * for all links") },
+            label = { Text(s.domainLabel) },
             leadingIcon = { Icon(Icons.Default.Link, contentDescription = null) },
-            textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = MonoFontFamily),
+            textStyle =
+              MaterialTheme.typography.bodyLarge.copy(
+                fontFamily = MonoFontFamily,
+                textDirection = TextDirection.Ltr,
+              ),
             singleLine = true,
             modifier = Modifier.fillMaxWidth().testTag("rule_pattern_input"),
           )
@@ -820,7 +877,7 @@ fun GuidedRuleBuilderSheet(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
           ) {
-            AssistChip(onClick = { pattern = "*" }, label = { Text("* Block all links") })
+            AssistChip(onClick = { pattern = "*" }, label = { Text(s.blockAllLinksChip) })
             AssistChip(onClick = { pattern = "bit.ly" }, label = { Text("bit.ly") })
             AssistChip(onClick = { pattern = "tinyurl.com" }, label = { Text("tinyurl.com") })
             AssistChip(onClick = { pattern = ".xyz" }, label = { Text(".xyz") })
@@ -831,7 +888,7 @@ fun GuidedRuleBuilderSheet(
       OutlinedTextField(
         value = label,
         onValueChange = { label = it },
-        label = { Text("Rule label (optional, e.g. Telemarketers)") },
+        label = { Text(s.ruleLabelOptional) },
         singleLine = true,
         modifier = Modifier.fillMaxWidth().testTag("rule_label_input"),
       )
@@ -839,7 +896,7 @@ fun GuidedRuleBuilderSheet(
       HorizontalDivider()
 
       Text(
-        text = "2. Live test against a sample message",
+        text = s.stepLiveTest,
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.primary,
       )
@@ -847,8 +904,12 @@ fun GuidedRuleBuilderSheet(
       OutlinedTextField(
         value = testNumber,
         onValueChange = { testNumber = it },
-        label = { Text("Sample sender number") },
-        textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = MonoFontFamily),
+        label = { Text(s.sampleSenderNumber) },
+        textStyle =
+          MaterialTheme.typography.bodyLarge.copy(
+            fontFamily = MonoFontFamily,
+            textDirection = TextDirection.Ltr,
+          ),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
         singleLine = true,
         modifier = Modifier.fillMaxWidth().testTag("rule_test_number_input"),
@@ -858,7 +919,7 @@ fun GuidedRuleBuilderSheet(
         OutlinedTextField(
           value = testBody,
           onValueChange = { testBody = it },
-          label = { Text("Sample message text") },
+          label = { Text(s.sampleMessageText) },
           maxLines = 2,
           modifier = Modifier.fillMaxWidth().testTag("rule_test_body_input"),
         )
@@ -890,16 +951,15 @@ fun GuidedRuleBuilderSheet(
           Column {
             Text(
               text =
-                if (!isValid) "Enter rule details above to test"
-                else if (liveMatch && ruleType == RuleType.ALLOW_EXCEPTION)
-                  "ALLOWED — Exception overrides spam rules"
-                else if (liveMatch) "MATCHED — Would filter silently to Spam & blocked"
-                else "NO MATCH — Would deliver to Inbox",
+                if (!isValid) s.enterRuleToTest
+                else if (liveMatch && ruleType == RuleType.ALLOW_EXCEPTION) s.liveAllowedMsg
+                else if (liveMatch) s.liveMatchedMsg
+                else s.liveNoMatchMsg,
               style = MaterialTheme.typography.titleSmall,
             )
             if (isValid) {
               Text(
-                text = SpamRuleMatcher.formatReason(draftRule),
+                text = SpamRuleMatcher.formatReason(draftRule, s.isFarsi),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
@@ -913,7 +973,7 @@ fun GuidedRuleBuilderSheet(
         enabled = isValid,
         modifier = Modifier.fillMaxWidth().height(48.dp).testTag("save_rule_button"),
       ) {
-        Text(if (initialRule == null) "Save rule" else "Update rule")
+        Text(if (initialRule == null) s.saveRule else s.updateRule)
       }
     }
   }

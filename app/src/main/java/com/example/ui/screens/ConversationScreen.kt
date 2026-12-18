@@ -75,6 +75,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -86,6 +87,8 @@ import com.example.data.local.MessageStatus
 import com.example.data.preferences.AppSettingsState
 import com.example.domain.spam.PhoneNumberNormalizer
 import com.example.ui.components.ContactAvatar
+import com.example.ui.i18n.AppStrings
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.MonoFontFamily
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -111,6 +114,7 @@ fun ConversationScreen(
   onShowMessage: (String) -> Unit = {},
 ) {
   val context = LocalContext.current
+  val s = LocalAppStrings.current
   var composerText by remember { mutableStateOf("") }
   var menuExpanded by remember { mutableStateOf(false) }
   var showDetailsDialog by remember { mutableStateOf(false) }
@@ -128,7 +132,7 @@ fun ConversationScreen(
   if (conversation == null) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
       Text(
-        text = "Select a conversation",
+        text = s.selectConversation,
         style = MaterialTheme.typography.titleMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
@@ -137,6 +141,7 @@ fun ConversationScreen(
   }
 
   val isSpam = conversation.folder == ConversationFolder.SPAM
+  val isNumericTitle = conversation.contactName.isNullOrBlank()
   val title =
     conversation.contactName?.takeIf { it.isNotBlank() }
       ?: PhoneNumberNormalizer.formatForDisplay(conversation.address)
@@ -152,7 +157,7 @@ fun ConversationScreen(
         navigationIcon = {
           if (showBackButton) {
             IconButton(onClick = onBack, modifier = Modifier.testTag("thread_back_button")) {
-              Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+              Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = s.back)
             }
           }
         },
@@ -169,15 +174,18 @@ fun ConversationScreen(
             Column {
               Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
+                style =
+                  if (isNumericTitle)
+                    MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Ltr)
+                  else MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
               )
               Text(
                 text =
-                  if (isSpam) "Spam & blocked"
-                  else if (settings.rcsEnabled) "RCS • ${conversation.address}"
-                  else "SMS • ${conversation.address}",
+                  if (isSpam) s.navSpamBlocked
+                  else if (settings.rcsEnabled) "${s.rcsLabel} • ${conversation.address}"
+                  else "${s.smsLabel} • ${conversation.address}",
                 style = MaterialTheme.typography.bodySmall,
                 color =
                   if (isSpam) MaterialTheme.colorScheme.error
@@ -196,18 +204,18 @@ fun ConversationScreen(
               runCatching { context.startActivity(dialIntent) }
             }
           ) {
-            Icon(Icons.Default.Call, contentDescription = "Call sender")
+            Icon(Icons.Default.Call, contentDescription = s.callSender)
           }
           Box {
             IconButton(
               onClick = { menuExpanded = true },
               modifier = Modifier.testTag("thread_overflow_button"),
             ) {
-              Icon(Icons.Default.MoreVert, contentDescription = "Conversation options")
+              Icon(Icons.Default.MoreVert, contentDescription = s.conversationOptions)
             }
             DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
               DropdownMenuItem(
-                text = { Text("Details") },
+                text = { Text(s.details) },
                 leadingIcon = { Icon(Icons.Default.Info, contentDescription = null) },
                 onClick = {
                   menuExpanded = false
@@ -216,7 +224,7 @@ fun ConversationScreen(
               )
               DropdownMenuItem(
                 text = {
-                  Text(if (conversation.isMuted) "Unmute notifications" else "Mute notifications")
+                  Text(if (conversation.isMuted) s.unmuteNotifications else s.muteNotifications)
                 },
                 leadingIcon = {
                   Icon(
@@ -232,7 +240,7 @@ fun ConversationScreen(
               )
               if (isSpam) {
                 DropdownMenuItem(
-                  text = { Text("Not spam (move to Inbox)") },
+                  text = { Text(s.notSpamMoveToInbox) },
                   leadingIcon = { Icon(Icons.Default.CheckCircle, contentDescription = null) },
                   onClick = {
                     menuExpanded = false
@@ -241,7 +249,7 @@ fun ConversationScreen(
                 )
               } else {
                 DropdownMenuItem(
-                  text = { Text("Archive") },
+                  text = { Text(s.archive) },
                   leadingIcon = { Icon(Icons.Default.Archive, contentDescription = null) },
                   onClick = {
                     menuExpanded = false
@@ -250,7 +258,7 @@ fun ConversationScreen(
                   },
                 )
                 DropdownMenuItem(
-                  text = { Text("Block & report spam") },
+                  text = { Text(s.blockAndReportSpam) },
                   leadingIcon = {
                     Icon(
                       Icons.Default.Shield,
@@ -265,18 +273,24 @@ fun ConversationScreen(
                 )
               }
               DropdownMenuItem(
-                text = { Text("Simulate reply from sender") },
+                text = { Text(s.simulateReplyFromSender) },
                 leadingIcon = { Icon(Icons.Default.Science, contentDescription = null) },
                 onClick = {
                   menuExpanded = false
+                  val timeStr =
+                    SimpleDateFormat(
+                        "h:mm a",
+                        if (s.isFarsi) Locale("fa") else Locale.getDefault(),
+                      )
+                      .format(Date())
                   onSimulateIncomingReply(
                     conversation.address,
-                    "Simulated follow-up message at ${SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())}",
+                    s.simulatedFollowUpBody(timeStr),
                   )
                 },
               )
               DropdownMenuItem(
-                text = { Text("Delete") },
+                text = { Text(s.delete) },
                 leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
                 onClick = {
                   menuExpanded = false
@@ -307,7 +321,7 @@ fun ConversationScreen(
               },
               modifier = Modifier.weight(1f).height(48.dp),
             ) {
-              Text("Delete")
+              Text(s.delete)
             }
             Button(
               onClick = onMarkNotSpam,
@@ -315,7 +329,7 @@ fun ConversationScreen(
                 ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
               modifier = Modifier.weight(1f).height(48.dp).testTag("thread_not_spam_button"),
             ) {
-              Text("Not spam")
+              Text(s.notSpam)
             }
           }
         }
@@ -338,7 +352,7 @@ fun ConversationScreen(
                 value = composerText,
                 onValueChange = { composerText = it },
                 placeholder = {
-                  Text(if (settings.rcsEnabled) "RCS message" else "Text message")
+                  Text(if (settings.rcsEnabled) s.rcsMessageHint else s.textMessageHint)
                 },
                 maxLines = 5,
                 colors =
@@ -363,7 +377,7 @@ fun ConversationScreen(
               enabled = composerText.isNotBlank(),
               modifier = Modifier.size(48.dp).testTag("send_message_button"),
             ) {
-              Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send")
+              Icon(Icons.AutoMirrored.Filled.Send, contentDescription = s.send)
             }
           }
         }
@@ -408,13 +422,13 @@ fun ConversationScreen(
             Spacer(modifier = Modifier.width(10.dp))
             Column {
               Text(
-                text = "Filtered silently to Spam & blocked",
+                text = s.spamBannerTitle,
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onErrorContainer,
               )
               if (!conversation.matchedRuleSummary.isNullOrBlank()) {
                 Text(
-                  text = "Reason: ${conversation.matchedRuleSummary}",
+                  text = s.reasonPrefix(conversation.matchedRuleSummary),
                   style = MaterialTheme.typography.bodySmall,
                   color = MaterialTheme.colorScheme.onErrorContainer,
                 )
@@ -434,17 +448,18 @@ fun ConversationScreen(
           val showDateHeader =
             index == 0 || !isSameDay(messages[index - 1].timestamp, msg.timestamp)
           if (showDateHeader) {
-            DateDividerPill(timestamp = msg.timestamp)
+            DateDividerPill(timestamp = msg.timestamp, s = s)
           }
           MessageBubble(
             message = msg,
             textScale = localScale,
             showReadStatus = settings.sendReadReceipts,
+            s = s,
             onCopyOtp = { code ->
               val clipboard =
                 context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
               clipboard?.setPrimaryClip(ClipData.newPlainText("OTP Code", code))
-              onShowMessage("Copied code $code")
+              onShowMessage(s.copiedCodeSnackbar(code))
             },
           )
         }
@@ -455,25 +470,25 @@ fun ConversationScreen(
   if (showDetailsDialog) {
     AlertDialog(
       onDismissRequest = { showDetailsDialog = false },
-      title = { Text("Conversation details") },
+      title = { Text(s.conversationDetailsTitle) },
       text = {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
           Text(
-            text = "Number: ${conversation.address}",
+            text = s.detailNumber(conversation.address),
             style = MaterialTheme.typography.bodyMedium.copy(fontFamily = MonoFontFamily),
           )
           Text(
-            text = "Normalized: ${conversation.normalizedAddress}",
+            text = s.detailNormalized(conversation.normalizedAddress),
             style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
           Text(
-            text = "Folder: ${conversation.folder.name}",
+            text = s.detailFolder(conversation.folder),
             style = MaterialTheme.typography.bodyMedium,
           )
           if (!conversation.matchedRuleSummary.isNullOrBlank()) {
             Text(
-              text = "Matched rule: ${conversation.matchedRuleSummary}",
+              text = s.detailMatchedRule(conversation.matchedRuleSummary),
               style = MaterialTheme.typography.bodyMedium,
               color = MaterialTheme.colorScheme.error,
             )
@@ -481,14 +496,14 @@ fun ConversationScreen(
         }
       },
       confirmButton = {
-        TextButton(onClick = { showDetailsDialog = false }) { Text("Close") }
+        TextButton(onClick = { showDetailsDialog = false }) { Text(s.close) }
       },
     )
   }
 }
 
 @Composable
-private fun DateDividerPill(timestamp: Long) {
+private fun DateDividerPill(timestamp: Long, s: AppStrings) {
   Box(
     modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
     contentAlignment = Alignment.Center,
@@ -498,7 +513,7 @@ private fun DateDividerPill(timestamp: Long) {
       shape = RoundedCornerShape(12.dp),
     ) {
       Text(
-        text = formatDayDivider(timestamp),
+        text = formatDayDivider(timestamp, s),
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
@@ -512,6 +527,7 @@ private fun MessageBubble(
   message: MessageEntity,
   textScale: Float,
   showReadStatus: Boolean,
+  s: AppStrings,
   onCopyOtp: (String) -> Unit,
 ) {
   val isOutgoing = message.direction == MessageDirection.OUTGOING
@@ -539,6 +555,7 @@ private fun MessageBubble(
     remember(message.body, isOutgoing, message.isSpamFiltered) {
       if (!isOutgoing && !message.isSpamFiltered) extractOtpCode(message.body) else null
     }
+  val locale = if (s.isFarsi) Locale("fa") else Locale.getDefault()
 
   Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = alignment) {
     Surface(
@@ -558,7 +575,7 @@ private fun MessageBubble(
           horizontalArrangement = Arrangement.End,
         ) {
           Text(
-            text = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(message.timestamp)),
+            text = SimpleDateFormat("h:mm a", locale).format(Date(message.timestamp)),
             style = MaterialTheme.typography.labelSmall,
             color = textColor.copy(alpha = 0.7f),
           )
@@ -588,7 +605,7 @@ private fun MessageBubble(
             modifier = Modifier.size(16.dp),
           )
         },
-        label = { Text("Copy \"$otpCode\"") },
+        label = { Text(s.copyCode(otpCode)) },
         modifier = Modifier.testTag("copy_otp_chip"),
       )
     }
@@ -598,7 +615,20 @@ private fun MessageBubble(
 private fun extractOtpCode(body: String): String? {
   val lower = body.lowercase()
   val hasContext =
-    listOf("code", "otp", "pin", "verification", "verify", "passcode", "security")
+    listOf(
+        "code",
+        "otp",
+        "pin",
+        "verification",
+        "verify",
+        "passcode",
+        "security",
+        "کد",
+        "رمز",
+        "تایید",
+        "اعتبارسنجی",
+        "ورود",
+      )
       .any { lower.contains(it) }
   if (!hasContext) return null
   val match = Regex("""\b(\d{4,8})\b""").find(body)
@@ -612,11 +642,12 @@ private fun isSameDay(t1: Long, t2: Long): Boolean {
     c1.get(Calendar.DAY_OF_YEAR) == c2.get(Calendar.DAY_OF_YEAR)
 }
 
-private fun formatDayDivider(timestamp: Long): String {
+private fun formatDayDivider(timestamp: Long, s: AppStrings): String {
   val now = System.currentTimeMillis()
+  val locale = if (s.isFarsi) Locale("fa") else Locale.getDefault()
   return when {
-    isSameDay(timestamp, now) -> "Today"
-    isSameDay(timestamp, now - 86_400_000L) -> "Yesterday"
-    else -> SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(Date(timestamp))
+    isSameDay(timestamp, now) -> s.todayLabel
+    isSameDay(timestamp, now - 86_400_000L) -> s.yesterdayLabel
+    else -> SimpleDateFormat("EEE, MMM d", locale).format(Date(timestamp))
   }
 }

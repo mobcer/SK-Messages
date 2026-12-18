@@ -14,88 +14,95 @@ val BodyFontFamily = FontFamily(Font(R.font.inter, FontWeight.Normal))
 
 val MonoFontFamily = FontFamily(Font(R.font.jetbrains_mono, FontWeight.Normal))
 
-val Typography =
-  Typography(
+val VazirmatnFontFamily = FontFamily(Font(R.font.vazirmatn, FontWeight.Normal))
+
+fun typographyFor(isFarsi: Boolean): Typography {
+  val display = if (isFarsi) VazirmatnFontFamily else DisplayFontFamily
+  val body = if (isFarsi) VazirmatnFontFamily else BodyFontFamily
+  return Typography(
     headlineMedium =
       TextStyle(
-        fontFamily = DisplayFontFamily,
+        fontFamily = display,
         fontWeight = FontWeight.SemiBold,
         fontSize = 26.sp,
-        lineHeight = 32.sp,
+        lineHeight = 34.sp,
       ),
     headlineSmall =
       TextStyle(
-        fontFamily = DisplayFontFamily,
+        fontFamily = display,
         fontWeight = FontWeight.SemiBold,
         fontSize = 22.sp,
-        lineHeight = 28.sp,
+        lineHeight = 30.sp,
       ),
     titleLarge =
       TextStyle(
-        fontFamily = DisplayFontFamily,
+        fontFamily = display,
         fontWeight = FontWeight.SemiBold,
         fontSize = 20.sp,
-        lineHeight = 26.sp,
+        lineHeight = 28.sp,
       ),
     titleMedium =
       TextStyle(
-        fontFamily = DisplayFontFamily,
+        fontFamily = display,
         fontWeight = FontWeight.Medium,
         fontSize = 16.sp,
-        lineHeight = 22.sp,
-        letterSpacing = 0.1.sp,
+        lineHeight = 24.sp,
+        letterSpacing = if (isFarsi) 0.sp else 0.1.sp,
       ),
     titleSmall =
       TextStyle(
-        fontFamily = BodyFontFamily,
+        fontFamily = body,
         fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.1.sp,
+        lineHeight = 22.sp,
+        letterSpacing = if (isFarsi) 0.sp else 0.1.sp,
       ),
     bodyLarge =
       TextStyle(
-        fontFamily = BodyFontFamily,
+        fontFamily = body,
         fontWeight = FontWeight.Normal,
         fontSize = 15.5.sp,
-        lineHeight = 22.sp,
-        letterSpacing = 0.15.sp,
+        lineHeight = 24.sp,
+        letterSpacing = if (isFarsi) 0.sp else 0.15.sp,
       ),
     bodyMedium =
       TextStyle(
-        fontFamily = BodyFontFamily,
+        fontFamily = body,
         fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.15.sp,
+        lineHeight = 22.sp,
+        letterSpacing = if (isFarsi) 0.sp else 0.15.sp,
       ),
     bodySmall =
       TextStyle(
-        fontFamily = BodyFontFamily,
+        fontFamily = body,
         fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.2.sp,
+        lineHeight = 18.sp,
+        letterSpacing = if (isFarsi) 0.sp else 0.2.sp,
       ),
     labelLarge =
       TextStyle(
-        fontFamily = BodyFontFamily,
+        fontFamily = body,
         fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
         lineHeight = 20.sp,
       ),
     labelMedium =
       TextStyle(
-        fontFamily = BodyFontFamily,
+        fontFamily = body,
         fontWeight = FontWeight.Medium,
         fontSize = 12.sp,
         lineHeight = 16.sp,
       ),
     labelSmall =
       TextStyle(
-        fontFamily = BodyFontFamily,
+        fontFamily = body,
         fontWeight = FontWeight.Medium,
         fontSize = 11.sp,
-        lineHeight = 14.sp,
+        lineHeight = 16.sp,
       ),
   )
+}
+
+val Typography = typographyFor(isFarsi = false)

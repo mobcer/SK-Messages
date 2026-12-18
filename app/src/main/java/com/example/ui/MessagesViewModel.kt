@@ -11,6 +11,7 @@ import com.example.data.local.BlockingRuleEntity
 import com.example.data.local.ConversationEntity
 import com.example.data.local.MessageEntity
 import com.example.data.local.WhitelistedSenderEntity
+import com.example.data.preferences.AppLanguage
 import com.example.data.preferences.AppSettingsRepository
 import com.example.data.preferences.AppSettingsState
 import com.example.data.preferences.AutomaticPreviewMode
@@ -25,6 +26,9 @@ import com.example.domain.spam.SpamAnalysisReport
 import com.example.domain.spam.SpamRuleMatcher
 import com.example.sms.DefaultSmsHelper
 import com.example.sms.DeviceContact
+import com.example.ui.i18n.AppStrings
+import com.example.ui.i18n.appStringsFor
+import com.example.ui.i18n.resolveIsFarsi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -45,6 +49,16 @@ enum class SpamFilterCategory(val label: String) {
   CONTENT_RULES("Keywords & links"),
   COUNTRY_CODES("Country codes"),
   MANUAL_BLOCKS("Blocked numbers"),
+  ;
+
+  fun localizedLabel(s: AppStrings): String =
+    when (this) {
+      ALL -> s.spamFilterAll
+      PATTERN_RULES -> s.spamFilterNumberRules
+      CONTENT_RULES -> s.spamFilterContentRules
+      COUNTRY_CODES -> s.spamFilterCountryCodes
+      MANUAL_BLOCKS -> s.spamFilterManualBlocks
+    }
 }
 
 data class PendingRetroactiveMatch(
@@ -191,11 +205,13 @@ class MessagesViewModel(application: Application) : AndroidViewModel(application
     }
   }
 
+  private fun currentStrings(): AppStrings = appStringsFor(resolveIsFarsi(settings.value.appLanguage))
+
   fun syncDeviceSmsIfPermitted() {
     viewModelScope.launch {
       val imported = repository.syncDeviceSmsInbox()
       if (imported > 0) {
-        _snackbarEvents.emit("Synced $imported SMS messages from device")
+        _snackbarEvents.emit(currentStrings().syncedDeviceSmsSnackbar(imported))
       }
     }
   }
@@ -219,7 +235,7 @@ class MessagesViewModel(application: Application) : AndroidViewModel(application
   fun loadSampleData() {
     viewModelScope.launch {
       repository.loadSampleRulesAndMessages()
-      _snackbarEvents.emit("Sample conversations and starter blocking rules loaded")
+      _snackbarEvents.emit(currentStrings().sampleLoadedSnackbar)
     }
   }
 
@@ -232,11 +248,12 @@ class MessagesViewModel(application: Application) : AndroidViewModel(application
           body = body.trim(),
           isSimulated = true,
         )
+      val s = currentStrings()
       val msg =
         if (outcome.filteredAsSpam) {
-          "Silently moved to Spam & blocked (${outcome.reasonSummary ?: "Blocked"})"
+          s.silentlyMovedSpamSnackbar(outcome.reasonSummary ?: s.blockedGeneric)
         } else {
-          "Delivered to Inbox from ${outcome.senderDisplay}"
+          s.deliveredInboxSnackbar(outcome.senderDisplay)
         }
       _snackbarEvents.emit(msg)
     }
@@ -254,6 +271,7 @@ class MessagesViewModel(application: Application) : AndroidViewModel(application
         }
       }
     val whitelistSet = whitelist.value.map { it.normalizedAddress }.toSet()
+    val isFarsi = resolveIsFarsi(currentSettings.appLanguage)
     val result =
       SpamRuleMatcher.evaluate(
         rawAddress = testNumber,
@@ -264,8 +282,9 @@ class MessagesViewModel(application: Application) : AndroidViewModel(application
         spamProtectionEnabled = currentSettings.spamProtectionEnabled,
         blockUnknownSenders = currentSettings.blockUnknownSenders,
         isKnownContact = DefaultSmsHelper.lookupContactName(appContext, testNumber) != null,
+        isFarsi = isFarsi,
       )
-    return if (result.isMatched) result.reasonSummary ?: "Blocked" else null
+    return if (result.isMatched) result.reasonSummary ?: currentStrings().blockedGeneric else null
   }
 
   fun previewDraftRuleMatch(
@@ -301,7 +320,7 @@ class MessagesViewModel(application: Application) : AndroidViewModel(application
   fun markAllInboxRead() {
     viewModelScope.launch {
       repository.markAllInboxRead()
-      _snackbarEvents.emit("All messages marked as read")
+      _snackbarEvents.emit(currentStrings().allMarkedReadSnackbar)
     }
   }
 
@@ -312,22 +331,22 @@ class MessagesViewModel(application: Application) : AndroidViewModel(application
   fun toggleMute(conversation: ConversationEntity) {
     viewModelScope.launch {
       repository.setMuted(conversation.id, !conversation.isMuted)
-      _snackbarEvents.emit(
-        if (conversation.isMuted) "Notifications unmuted" else "Notifications muted"
-      )
+      val s = currentStrings()
+      _snackbarEvents.emit(if (conversation.isMuted) s.unmutedSnackbar else s.mutedSnackbar)
     }
   }
 
   fun handleSwipe(conversation: ConversationEntity, action: SwipeAction) {
     viewModelScope.launch {
+      val s = currentStrings()
       when (action) {
         SwipeAction.ARCHIVE -> {
           repository.archiveConversation(conversation.id)
-          _snackbarEvents.emit("Conversation archived")
+          _snackbarEvents.emit(s.conversationArchivedSnackbar)
         }
         SwipeAction.DELETE -> {
           repository.deleteConversation(conversation.id)
-          _snackbarEvents.emit("Conversation deleted")
+          _snackbarEvents.emit(s.conversationDeletedSnackbar)
         }
         SwipeAction.MARK_READ_UNREAD -> {
           if (conversation.unreadCount > 0) {
@@ -344,51 +363,51 @@ class MessagesViewModel(application: Application) : AndroidViewModel(application
   fun archiveConversation(conversationId: Long) {
     viewModelScope.launch {
       repository.archiveConversation(conversationId)
-      _snackbarEvents.emit("Conversation archived")
+      _snackbarEvents.emit(currentStrings().conversationArchivedSnackbar)
     }
   }
 
   fun unarchiveConversation(conversationId: Long) {
     viewModelScope.launch {
       repository.unarchiveConversation(conversationId)
-      _snackbarEvents.emit("Moved back to Inbox")
+      _snackbarEvents.emit(currentStrings().movedBackInboxSnackbar)
     }
   }
 
   fun blockAndReportSpam(conversationId: Long) {
     viewModelScope.launch {
       repository.blockAndReportSpam(conversationId)
-      _snackbarEvents.emit("Moved to Spam & blocked")
+      _snackbarEvents.emit(currentStrings().movedToSpamSnackbar)
     }
   }
 
   fun markNotSpam(conversationId: Long) {
     viewModelScope.launch {
       repository.markNotSpam(conversationId)
-      _snackbarEvents.emit("Marked as not spam and restored to Inbox")
+      _snackbarEvents.emit(currentStrings().markedNotSpamSnackbar)
     }
   }
 
   fun deleteConversation(conversationId: Long) {
     viewModelScope.launch {
       repository.deleteConversation(conversationId)
-      _snackbarEvents.emit("Conversation deleted")
+      _snackbarEvents.emit(currentStrings().conversationDeletedSnackbar)
     }
   }
 
   fun emptySpamFolder() {
     viewModelScope.launch {
       repository.emptySpamFolder()
-      _snackbarEvents.emit("Spam & blocked folder cleared")
+      _snackbarEvents.emit(currentStrings().spamClearedSnackbar)
     }
   }
 
   fun purgeExpiredSpamNow() {
     viewModelScope.launch {
       val removed = repository.purgeExpiredSpam()
+      val s = currentStrings()
       val msg =
-        if (removed > 0) "Auto-purged $removed expired spam conversation(s)"
-        else "No expired spam conversations to purge"
+        if (removed > 0) s.autoPurgedSnackbar(removed) else s.noExpiredToPurgeSnackbar
       _snackbarEvents.emit(msg)
     }
   }
@@ -422,7 +441,7 @@ class MessagesViewModel(application: Application) : AndroidViewModel(application
         applied++
       }
       _analysisReport.value = current.copy(suggestions = emptyList())
-      _snackbarEvents.emit("Applied $applied suggested pattern rule(s)")
+      _snackbarEvents.emit(currentStrings().appliedSuggestionsSnackbar(applied))
     }
   }
 
@@ -433,7 +452,7 @@ class MessagesViewModel(application: Application) : AndroidViewModel(application
         _pendingRetroactiveMatch.value =
           PendingRetroactiveMatch(rule = savedRule, matches = matchingThreads)
       } else {
-        _snackbarEvents.emit("Blocking rule saved")
+        _snackbarEvents.emit(currentStrings().ruleSavedSnackbar)
       }
     }
   }
@@ -444,14 +463,14 @@ class MessagesViewModel(application: Application) : AndroidViewModel(application
     viewModelScope.launch {
       repository.moveConversationsToSpamByRule(pending.matches, pending.rule)
       _snackbarEvents.emit(
-        "Moved ${pending.matches.size} matching conversation(s) to Spam & blocked"
+        currentStrings().movedMatchingToSpamSnackbar(pending.matches.size)
       )
     }
   }
 
   fun dismissRetroactiveMove() {
     _pendingRetroactiveMatch.value = null
-    viewModelScope.launch { _snackbarEvents.emit("Rule saved for future incoming messages") }
+    viewModelScope.launch { _snackbarEvents.emit(currentStrings().ruleSavedFutureSnackbar) }
   }
 
   fun toggleRuleEnabled(ruleId: Long, enabled: Boolean) {
@@ -461,19 +480,20 @@ class MessagesViewModel(application: Application) : AndroidViewModel(application
   fun deleteRule(rule: BlockingRuleEntity) {
     viewModelScope.launch {
       repository.deleteRule(rule)
-      _snackbarEvents.emit("Blocking rule deleted")
+      _snackbarEvents.emit(currentStrings().ruleDeletedSnackbar)
     }
   }
 
   fun removeWhitelistEntry(normalizedAddress: String) {
     viewModelScope.launch {
       repository.removeWhitelistEntry(normalizedAddress)
-      _snackbarEvents.emit("Removed from trusted senders")
+      _snackbarEvents.emit(currentStrings().removedWhitelistSnackbar)
     }
   }
 
   fun exportRulesToUri(uri: Uri) {
     viewModelScope.launch {
+      val s = currentStrings()
       val result =
         runCatching {
           val json = repository.exportRulesToJson()
@@ -484,8 +504,8 @@ class MessagesViewModel(application: Application) : AndroidViewModel(application
           }
         }
       _snackbarEvents.emit(
-        if (result.isSuccess) "Blocking rules exported to JSON"
-        else "Export failed: ${result.exceptionOrNull()?.localizedMessage ?: "Unknown error"}"
+        if (result.isSuccess) s.exportedJsonSnackbar
+        else s.exportFailedSnackbar(result.exceptionOrNull()?.localizedMessage ?: s.unknownError)
       )
     }
   }
@@ -494,6 +514,7 @@ class MessagesViewModel(application: Application) : AndroidViewModel(application
 
   fun importRulesFromUri(uri: Uri) {
     viewModelScope.launch {
+      val s = currentStrings()
       val result =
         runCatching {
           val rawJson =
@@ -506,7 +527,7 @@ class MessagesViewModel(application: Application) : AndroidViewModel(application
         }
       result.onSuccess { importRes ->
         val summary =
-          "Imported ${importRes.importedRulesCount} rule(s) & ${importRes.importedWhitelistCount} trusted sender(s)"
+          s.importedSummarySnackbar(importRes.importedRulesCount, importRes.importedWhitelistCount)
         if (importRes.matchingInboxConversations.isNotEmpty() && importRes.lastImportedRule != null) {
           _pendingRetroactiveMatch.value =
             PendingRetroactiveMatch(
@@ -517,7 +538,7 @@ class MessagesViewModel(application: Application) : AndroidViewModel(application
         _snackbarEvents.emit(summary)
       }
       result.onFailure { err ->
-        _snackbarEvents.emit("Import failed: ${err.localizedMessage ?: "Invalid JSON"}")
+        _snackbarEvents.emit(s.importFailedSnackbar(err.localizedMessage ?: s.unknownError))
       }
     }
   }
@@ -527,6 +548,9 @@ class MessagesViewModel(application: Application) : AndroidViewModel(application
   }
 
   // Android 15 Messages Settings mutations
+  fun setAppLanguage(language: AppLanguage) =
+    viewModelScope.launch { settingsRepo.setAppLanguage(language) }
+
   fun updateThemeMode(mode: ThemeMode) = viewModelScope.launch { settingsRepo.updateThemeMode(mode) }
 
   fun setDynamicColor(enabled: Boolean) = viewModelScope.launch { settingsRepo.setDynamicColor(enabled) }

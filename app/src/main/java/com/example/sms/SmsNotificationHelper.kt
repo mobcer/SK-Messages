@@ -15,21 +15,24 @@ import com.example.MainActivity
 import com.example.R
 import com.example.data.preferences.AppSettingsState
 import com.example.data.preferences.NotificationPreviewMode
+import com.example.ui.i18n.resolveIsFarsi
 
 object SmsNotificationHelper {
   private const val CHANNEL_INCOMING = "messages_incoming"
 
-  fun ensureChannels(context: Context) {
+  fun ensureChannels(context: Context, isFarsi: Boolean = false) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       val manager = context.getSystemService(NotificationManager::class.java) ?: return
       val channel =
         NotificationChannel(
             CHANNEL_INCOMING,
-            "Incoming messages",
+            if (isFarsi) "پیام‌های ورودی" else "Incoming messages",
             NotificationManager.IMPORTANCE_HIGH,
           )
           .apply {
-            description = "Notifications for trusted SMS messages in your Inbox"
+            description =
+              if (isFarsi) "اعلان‌های پیامک‌های مورد اعتماد در صندوق ورودی"
+              else "Notifications for trusted SMS messages in your Inbox"
             enableVibration(true)
           }
       manager.createNotificationChannel(channel)
@@ -55,13 +58,17 @@ object SmsNotificationHelper {
     ) {
       return
     }
-    ensureChannels(context)
+    val isFarsi = resolveIsFarsi(settings.appLanguage)
+    ensureChannels(context, isFarsi)
 
     val (title, text) =
       when (settings.notificationPreviewMode) {
         NotificationPreviewMode.SHOW_ALL -> senderDisplay to body
-        NotificationPreviewMode.SENDER_ONLY -> senderDisplay to "New message"
-        NotificationPreviewMode.HIDE_ALL -> "Messages" to "New message received"
+        NotificationPreviewMode.SENDER_ONLY ->
+          senderDisplay to (if (isFarsi) "پیام جدید" else "New message")
+        NotificationPreviewMode.HIDE_ALL ->
+          if (isFarsi) "پیام‌ها" to "یک پیام جدید دریافت شد"
+          else "Messages" to "New message received"
       }
 
     val tapIntent =

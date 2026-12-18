@@ -1,5 +1,11 @@
 package com.example.data.preferences
 
+enum class AppLanguage(val label: String) {
+  SYSTEM("System default"),
+  ENGLISH("English"),
+  FARSI("فارسی (Farsi)"),
+}
+
 enum class ThemeMode(val label: String) {
   SYSTEM("System default"),
   LIGHT("Light"),
@@ -38,6 +44,7 @@ enum class GroupMessagingMode(val label: String) {
 
 data class AppSettingsState(
   // General (Android 15 Messages Settings)
+  val appLanguage: AppLanguage = AppLanguage.SYSTEM,
   val themeMode: ThemeMode = ThemeMode.SYSTEM,
   val dynamicColor: Boolean = true,
   val notificationsEnabled: Boolean = true,

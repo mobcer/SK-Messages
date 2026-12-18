@@ -69,9 +69,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.ConversationEntity
@@ -81,6 +81,7 @@ import com.example.domain.spam.SpamAnalysisReport
 import com.example.domain.spam.SpamRuleMatcher
 import com.example.ui.SpamFilterCategory
 import com.example.ui.components.ConversationListItem
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.MonoFontFamily
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -107,6 +108,7 @@ fun SpamAndBlockedScreen(
   onDeleteConversation: (Long) -> Unit,
   selectedConversationId: Long? = null,
 ) {
+  val s = LocalAppStrings.current
   var menuExpanded by remember { mutableStateOf(false) }
   var confirmEmptyDialog by remember { mutableStateOf(false) }
 
@@ -120,19 +122,17 @@ fun SpamAndBlockedScreen(
           ),
         navigationIcon = {
           IconButton(onClick = onBack, modifier = Modifier.testTag("spam_back_button")) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = s.back)
           }
         },
         title = {
           Column {
             Text(
-              text = stringResource(R.string.nav_spam_blocked),
+              text = s.navSpamBlocked,
               style = MaterialTheme.typography.titleLarge,
             )
             Text(
-              text =
-                if (autoPurgeDays > 0) "$activeRuleCount rule(s) • Auto-purge ${autoPurgeDays}d"
-                else "$activeRuleCount active blocking rule(s)",
+              text = s.spamRulesSubtitle(activeRuleCount, autoPurgeDays),
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -145,7 +145,7 @@ fun SpamAndBlockedScreen(
           ) {
             Icon(
               imageVector = Icons.Default.QueryStats,
-              contentDescription = "Analyze spam patterns",
+              contentDescription = s.analyzeSpamPatternsDesc,
               tint = MaterialTheme.colorScheme.primary,
             )
           }
@@ -155,7 +155,7 @@ fun SpamAndBlockedScreen(
           ) {
             Icon(
               imageVector = Icons.Default.Science,
-              contentDescription = stringResource(R.string.simulate_sms),
+              contentDescription = s.simulateSms,
               tint = MaterialTheme.colorScheme.primary,
             )
           }
@@ -165,7 +165,7 @@ fun SpamAndBlockedScreen(
           ) {
             Icon(
               imageVector = Icons.Default.Tune,
-              contentDescription = stringResource(R.string.nav_blocking_rules),
+              contentDescription = s.navBlockingRules,
             )
           }
           Box {
@@ -173,11 +173,11 @@ fun SpamAndBlockedScreen(
               onClick = { menuExpanded = true },
               modifier = Modifier.testTag("spam_overflow_button"),
             ) {
-              Icon(Icons.Default.MoreVert, contentDescription = "More spam options")
+              Icon(Icons.Default.MoreVert, contentDescription = s.moreSpamOptions)
             }
             DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
               DropdownMenuItem(
-                text = { Text("Analyze spam & suggest rules") },
+                text = { Text(s.analyzeSpamMenu) },
                 leadingIcon = { Icon(Icons.Default.QueryStats, contentDescription = null) },
                 onClick = {
                   menuExpanded = false
@@ -185,7 +185,7 @@ fun SpamAndBlockedScreen(
                 },
               )
               DropdownMenuItem(
-                text = { Text(stringResource(R.string.manage_blocking_rules)) },
+                text = { Text(s.manageBlockingRules) },
                 leadingIcon = { Icon(Icons.Default.Shield, contentDescription = null) },
                 onClick = {
                   menuExpanded = false
@@ -193,7 +193,7 @@ fun SpamAndBlockedScreen(
                 },
               )
               DropdownMenuItem(
-                text = { Text("Spam protection settings") },
+                text = { Text(s.spamProtectionSettings) },
                 leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
                 onClick = {
                   menuExpanded = false
@@ -202,7 +202,7 @@ fun SpamAndBlockedScreen(
               )
               if (autoPurgeDays > 0) {
                 DropdownMenuItem(
-                  text = { Text("Purge expired (>${autoPurgeDays}d)") },
+                  text = { Text(s.purgeExpiredMenu(autoPurgeDays)) },
                   leadingIcon = { Icon(Icons.Default.DeleteSweep, contentDescription = null) },
                   onClick = {
                     menuExpanded = false
@@ -212,7 +212,7 @@ fun SpamAndBlockedScreen(
               }
               if (spamConversations.isNotEmpty()) {
                 DropdownMenuItem(
-                  text = { Text("Empty spam folder") },
+                  text = { Text(s.emptySpamFolder) },
                   leadingIcon = {
                     Icon(
                       Icons.Default.DeleteSweep,
@@ -235,7 +235,7 @@ fun SpamAndBlockedScreen(
       ExtendedFloatingActionButton(
         onClick = onOpenBlockingRules,
         icon = { Icon(Icons.Default.Shield, contentDescription = null) },
-        text = { Text("Blocking rules") },
+        text = { Text(s.blockingRulesFab) },
         containerColor = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
         modifier = Modifier.navigationBarsPadding().testTag("manage_rules_fab"),
@@ -258,7 +258,7 @@ fun SpamAndBlockedScreen(
             )
             Spacer(modifier = Modifier.width(10.dp))
             Text(
-              text = stringResource(R.string.spam_silent_banner),
+              text = s.spamSilentBanner,
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
               modifier = Modifier.weight(1f),
@@ -275,7 +275,7 @@ fun SpamAndBlockedScreen(
                 modifier = Modifier.size(18.dp),
               )
               Spacer(modifier = Modifier.width(8.dp))
-              Text("Analyze spam & suggest new patterns")
+              Text(s.analyzeSpamButton)
             }
           }
         }
@@ -292,7 +292,7 @@ fun SpamAndBlockedScreen(
           FilterChip(
             selected = activeFilter == category,
             onClick = { onSelectFilter(category) },
-            label = { Text(category.label) },
+            label = { Text(category.localizedLabel(s)) },
           )
         }
       }
@@ -308,24 +308,23 @@ fun SpamAndBlockedScreen(
           ) {
             Image(
               painter = painterResource(id = R.drawable.img_spam_empty),
-              contentDescription = "Spam shield illustration",
+              contentDescription = s.spamIllustrationDesc,
               contentScale = ContentScale.Crop,
               modifier = Modifier.size(width = 200.dp, height = 150.dp).clip(RoundedCornerShape(20.dp)),
             )
             Text(
-              text = "No spam or blocked messages",
+              text = s.noSpamTitle,
               style = MaterialTheme.typography.titleMedium,
             )
             Text(
-              text =
-                "Add prefix, suffix, digit series, keyword, link, or country-code rules to silently quarantine unwanted texts here.",
+              text = s.noSpamBody,
               style = MaterialTheme.typography.bodyMedium,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
               textAlign = TextAlign.Center,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-              Button(onClick = onOpenBlockingRules) { Text("Add rule") }
-              OutlinedButton(onClick = onOpenSimulator) { Text("Test simulator") }
+              Button(onClick = onOpenBlockingRules) { Text(s.addRuleBtn) }
+              OutlinedButton(onClick = onOpenSimulator) { Text(s.testSimulatorBtn) }
             }
           }
         }
@@ -353,13 +352,13 @@ fun SpamAndBlockedScreen(
                   onClick = { onMarkNotSpam(conv.id) },
                   modifier = Modifier.height(40.dp),
                 ) {
-                  Text(stringResource(R.string.not_spam))
+                  Text(s.notSpam)
                 }
                 TextButton(
                   onClick = { onDeleteConversation(conv.id) },
                   modifier = Modifier.height(40.dp),
                 ) {
-                  Text("Delete", color = MaterialTheme.colorScheme.error)
+                  Text(s.delete, color = MaterialTheme.colorScheme.error)
                 }
               }
               HorizontalDivider(
@@ -376,9 +375,9 @@ fun SpamAndBlockedScreen(
   if (confirmEmptyDialog) {
     AlertDialog(
       onDismissRequest = { confirmEmptyDialog = false },
-      title = { Text("Empty Spam & blocked?") },
+      title = { Text(s.emptySpamDialogTitle) },
       text = {
-        Text("All ${spamConversations.size} quarantined conversation(s) will be permanently deleted.")
+        Text(s.emptySpamDialogBody(spamConversations.size))
       },
       confirmButton = {
         Button(
@@ -387,11 +386,11 @@ fun SpamAndBlockedScreen(
             onEmptySpam()
           }
         ) {
-          Text("Delete all")
+          Text(s.deleteAll)
         }
       },
       dismissButton = {
-        TextButton(onClick = { confirmEmptyDialog = false }) { Text("Cancel") }
+        TextButton(onClick = { confirmEmptyDialog = false }) { Text(s.cancel) }
       },
     )
   }
@@ -414,6 +413,7 @@ fun SpamAnalysisSheet(
   onApplySuggestion: (PatternSuggestion) -> Unit,
   onApplyAll: () -> Unit,
 ) {
+  val s = LocalAppStrings.current
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
   ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
@@ -430,11 +430,11 @@ fun SpamAnalysisSheet(
         Spacer(modifier = Modifier.width(8.dp))
         Column {
           Text(
-            text = "Spam Pattern Analysis",
+            text = s.analysisTitle,
             style = MaterialTheme.typography.titleLarge,
           )
           Text(
-            text = "TF-IDF Log-Odds • URL Extraction • Prefix/Range Clustering",
+            text = s.analysisSubtitle,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -457,7 +457,7 @@ fun SpamAnalysisSheet(
               fontWeight = FontWeight.Bold,
             )
             Text(
-              text = "Spam texts",
+              text = s.statSpamTexts,
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -470,7 +470,7 @@ fun SpamAnalysisSheet(
               color = MaterialTheme.colorScheme.error,
             )
             Text(
-              text = "Avg risk score",
+              text = s.statAvgRiskScore,
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -482,7 +482,7 @@ fun SpamAnalysisSheet(
               fontWeight = FontWeight.Bold,
             )
             Text(
-              text = "Links found",
+              text = s.statLinksFound,
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -529,17 +529,15 @@ fun SpamAnalysisSheet(
             Spacer(modifier = Modifier.width(10.dp))
             Text(
               text =
-                if (report.analyzedMessageCount == 0)
-                  "No quarantined spam messages to analyze yet."
-                else
-                  "Your active blocking rules already cover all recurring patterns detected in your spam folder!",
+                if (report.analyzedMessageCount == 0) s.analysisEmptyMsg
+                else s.analysisCoveredMsg,
               style = MaterialTheme.typography.bodySmall,
             )
           }
         }
       } else {
         Text(
-          text = "Suggested new blocking rules (${report.suggestions.size})",
+          text = s.suggestedRulesHeader(report.suggestions.size),
           style = MaterialTheme.typography.labelLarge,
           color = MaterialTheme.colorScheme.primary,
         )
@@ -577,14 +575,18 @@ fun SpamAnalysisSheet(
                       )
                     }
                     Text(
-                      text = "${suggestion.confidencePercent}% match • ${suggestion.methodTag}",
+                      text = s.confidenceMatch(suggestion.confidencePercent, suggestion.methodTag),
                       style = MaterialTheme.typography.labelSmall,
                       color = MaterialTheme.colorScheme.primary,
                     )
                   }
                   Text(
-                    text = SpamRuleMatcher.formatReason(suggestion.suggestedRule),
-                    style = MaterialTheme.typography.titleSmall.copy(fontFamily = MonoFontFamily),
+                    text = SpamRuleMatcher.formatReason(suggestion.suggestedRule, s.isFarsi),
+                    style =
+                      MaterialTheme.typography.titleSmall.copy(
+                        fontFamily = MonoFontFamily,
+                        textDirection = TextDirection.Ltr,
+                      ),
                     fontWeight = FontWeight.SemiBold,
                   )
                   Text(
@@ -604,7 +606,7 @@ fun SpamAnalysisSheet(
                     modifier = Modifier.size(16.dp),
                   )
                   Spacer(modifier = Modifier.width(4.dp))
-                  Text("Add")
+                  Text(s.add)
                 }
               }
             }
@@ -616,7 +618,7 @@ fun SpamAnalysisSheet(
             onClick = onApplyAll,
             modifier = Modifier.fillMaxWidth().height(48.dp).testTag("apply_all_suggestions_button"),
           ) {
-            Text("Add all ${report.suggestions.size} suggested rules")
+            Text(s.addAllSuggestions(report.suggestions.size))
           }
         }
       }

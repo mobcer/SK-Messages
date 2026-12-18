@@ -19,6 +19,7 @@ import com.example.domain.spam.SpamRuleMatcher
 import com.example.sms.DefaultSmsHelper
 import com.example.sms.DeviceContact
 import com.example.sms.SmsNotificationHelper
+import com.example.ui.i18n.resolveIsFarsi
 import java.text.Normalizer
 import kotlin.math.abs
 import kotlinx.coroutines.flow.Flow
@@ -107,6 +108,7 @@ class MessagesRepository(
         }
       }
 
+    val isFarsi = resolveIsFarsi(settings.appLanguage)
     val matchResult =
       SpamRuleMatcher.evaluate(
         rawAddress = rawAddress,
@@ -117,6 +119,7 @@ class MessagesRepository(
         spamProtectionEnabled = settings.spamProtectionEnabled,
         blockUnknownSenders = settings.blockUnknownSenders,
         isKnownContact = contactName != null,
+        isFarsi = isFarsi,
       )
 
     val existing = conversationDao.getByNormalizedAddress(normalized.e164)
@@ -255,9 +258,10 @@ class MessagesRepository(
       )
     )
 
+    val youPrefix = if (resolveIsFarsi(settings.appLanguage)) "شما: " else "You: "
     conversationDao.update(
       conversation.copy(
-        snippet = "You: $processedBody",
+        snippet = "$youPrefix$processedBody",
         lastMessageTimestamp = now,
         unreadCount = 0,
       )
@@ -315,6 +319,7 @@ class MessagesRepository(
     whitelistDao.deleteByAddress(conv.normalizedAddress)
     val existingRules = ruleDao.getAllRulesOnce()
     val settings = settingsRepository.settingsFlow.first()
+    val isFarsi = resolveIsFarsi(settings.appLanguage)
     val exactAlreadyExists =
       existingRules.any {
         it.ruleType == RuleType.EXACT &&
@@ -325,7 +330,7 @@ class MessagesRepository(
       if (!exactAlreadyExists) {
         ruleDao.insert(
           BlockingRuleEntity(
-            label = conv.contactName ?: "Blocked number",
+            label = conv.contactName ?: (if (isFarsi) "شماره مسدودشده" else "Blocked number"),
             ruleType = RuleType.EXACT,
             pattern = conv.address,
             isEnabled = true,
@@ -348,7 +353,9 @@ class MessagesRepository(
       isBlocked = true,
       ruleId = ruleId,
       ruleType = RuleType.EXACT,
-      reason = "Manually blocked (${conv.address})",
+      reason =
+        if (isFarsi) "مسدودشده به‌صورت دستی (${conv.address})"
+        else "Manually blocked (${conv.address})",
     )
   }
 
@@ -447,7 +454,8 @@ class MessagesRepository(
     conversations: List<ConversationEntity>,
     rule: BlockingRuleEntity,
   ) {
-    val reason = SpamRuleMatcher.formatReason(rule)
+    val isFarsi = resolveIsFarsi(settingsRepository.settingsFlow.first().appLanguage)
+    val reason = SpamRuleMatcher.formatReason(rule, isFarsi)
     conversations.forEach { conv ->
       conversationDao.moveFolder(
         id = conv.id,
@@ -475,6 +483,7 @@ class MessagesRepository(
 
   suspend fun analyzeSpamPatterns(): SpamAnalysisReport {
     val settings = settingsRepository.settingsFlow.first()
+    val isFarsi = resolveIsFarsi(settings.appLanguage)
     val spamConvs = conversationDao.getByFolderOnce(ConversationFolder.SPAM)
     val spamMsgs = messageDao.getSpamMessagesOnce()
     val inboxMsgs = messageDao.getInboxMessagesOnce()
@@ -485,6 +494,7 @@ class MessagesRepository(
       inboxMessages = inboxMsgs,
       existingRules = existingRules,
       defaultCountryDialCode = settings.currentCountryCode,
+      isFarsi = isFarsi,
     )
   }
 

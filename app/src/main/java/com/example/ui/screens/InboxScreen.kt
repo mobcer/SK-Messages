@@ -65,14 +65,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.R
 import com.example.data.local.ConversationEntity
 import com.example.data.preferences.AppSettingsState
 import com.example.data.preferences.SwipeAction
 import com.example.ui.components.ConversationListItem
+import com.example.ui.i18n.LocalAppStrings
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -106,6 +105,7 @@ fun InboxScreen(
   onDeleteConversations: (List<ConversationEntity>) -> Unit,
   selectedConversationId: Long? = null,
 ) {
+  val s = LocalAppStrings.current
   var selectedIds by remember { mutableStateOf(setOf<Long>()) }
   var overflowExpanded by remember { mutableStateOf(false) }
 
@@ -124,10 +124,10 @@ fun InboxScreen(
             ),
           navigationIcon = {
             IconButton(onClick = { selectedIds = emptySet() }) {
-              Icon(Icons.Default.Close, contentDescription = "Clear selection")
+              Icon(Icons.Default.Close, contentDescription = s.clearSelection)
             }
           },
-          title = { Text("${selectedIds.size} selected") },
+          title = { Text(s.selectedCount(selectedIds.size)) },
           actions = {
             IconButton(
               onClick = {
@@ -135,7 +135,7 @@ fun InboxScreen(
                 selectedIds = emptySet()
               }
             ) {
-              Icon(Icons.Default.PushPin, contentDescription = "Pin")
+              Icon(Icons.Default.PushPin, contentDescription = s.pin)
             }
             IconButton(
               onClick = {
@@ -143,7 +143,7 @@ fun InboxScreen(
                 selectedIds = emptySet()
               }
             ) {
-              Icon(Icons.AutoMirrored.Filled.VolumeOff, contentDescription = "Mute")
+              Icon(Icons.AutoMirrored.Filled.VolumeOff, contentDescription = s.mute)
             }
             IconButton(
               onClick = {
@@ -153,7 +153,7 @@ fun InboxScreen(
             ) {
               Icon(
                 imageVector = if (isArchivedView) Icons.Default.Unarchive else Icons.Default.Archive,
-                contentDescription = if (isArchivedView) "Unarchive" else "Archive",
+                contentDescription = if (isArchivedView) s.unarchive else s.archive,
               )
             }
             IconButton(
@@ -162,7 +162,7 @@ fun InboxScreen(
                 selectedIds = emptySet()
               }
             ) {
-              Icon(Icons.Default.Shield, contentDescription = "Block & report spam")
+              Icon(Icons.Default.Shield, contentDescription = s.blockAndReportSpam)
             }
             IconButton(
               onClick = {
@@ -170,7 +170,7 @@ fun InboxScreen(
                 selectedIds = emptySet()
               }
             ) {
-              Icon(Icons.Default.Delete, contentDescription = "Delete")
+              Icon(Icons.Default.Delete, contentDescription = s.delete)
             }
           },
         )
@@ -190,14 +190,14 @@ fun InboxScreen(
                 onClick = onOpenDrawer,
                 modifier = Modifier.testTag("drawer_menu_button"),
               ) {
-                Icon(Icons.Default.Menu, contentDescription = "Open navigation menu")
+                Icon(Icons.Default.Menu, contentDescription = s.openNavMenu)
               }
               TextField(
                 value = searchQuery,
                 onValueChange = onSearchQueryChange,
                 placeholder = {
                   Text(
-                    text = if (isArchivedView) "Search archived" else stringResource(R.string.search_messages_hint),
+                    text = if (isArchivedView) s.searchArchivedHint else s.searchMessagesHint,
                     style = MaterialTheme.typography.bodyLarge,
                   )
                 },
@@ -213,7 +213,7 @@ fun InboxScreen(
               )
               if (searchQuery.isNotEmpty()) {
                 IconButton(onClick = { onSearchQueryChange("") }) {
-                  Icon(Icons.Default.Close, contentDescription = "Clear search")
+                  Icon(Icons.Default.Close, contentDescription = s.clearSearch)
                 }
               }
               IconButton(
@@ -222,7 +222,7 @@ fun InboxScreen(
               ) {
                 Icon(
                   imageVector = Icons.Default.Science,
-                  contentDescription = stringResource(R.string.simulate_sms),
+                  contentDescription = s.simulateSms,
                   tint = MaterialTheme.colorScheme.primary,
                 )
               }
@@ -231,7 +231,7 @@ fun InboxScreen(
                   onClick = { overflowExpanded = true },
                   modifier = Modifier.testTag("inbox_overflow_button"),
                 ) {
-                  Icon(Icons.Default.MoreVert, contentDescription = "More options")
+                  Icon(Icons.Default.MoreVert, contentDescription = s.moreOptions)
                 }
                 DropdownMenu(
                   expanded = overflowExpanded,
@@ -239,7 +239,7 @@ fun InboxScreen(
                 ) {
                   if (!isArchivedView) {
                     DropdownMenuItem(
-                      text = { Text(stringResource(R.string.mark_all_as_read)) },
+                      text = { Text(s.markAllAsRead) },
                       leadingIcon = { Icon(Icons.Default.MarkEmailRead, contentDescription = null) },
                       onClick = {
                         overflowExpanded = false
@@ -247,7 +247,7 @@ fun InboxScreen(
                       },
                     )
                     DropdownMenuItem(
-                      text = { Text(stringResource(R.string.nav_archived)) },
+                      text = { Text(s.navArchived) },
                       leadingIcon = { Icon(Icons.Default.Archive, contentDescription = null) },
                       onClick = {
                         overflowExpanded = false
@@ -258,8 +258,8 @@ fun InboxScreen(
                   DropdownMenuItem(
                     text = {
                       Text(
-                        if (spamCount > 0) "Spam & blocked ($spamCount)"
-                        else stringResource(R.string.nav_spam_blocked)
+                        if (spamCount > 0) s.spamMenuCount(spamCount)
+                        else s.navSpamBlocked
                       )
                     },
                     leadingIcon = {
@@ -275,7 +275,7 @@ fun InboxScreen(
                     },
                   )
                   DropdownMenuItem(
-                    text = { Text(stringResource(R.string.nav_settings)) },
+                    text = { Text(s.navSettings) },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     onClick = {
                       overflowExpanded = false
@@ -283,7 +283,7 @@ fun InboxScreen(
                     },
                   )
                   DropdownMenuItem(
-                    text = { Text("Load sample chats & rules") },
+                    text = { Text(s.loadSampleChatsAndRules) },
                     leadingIcon = { Icon(Icons.Default.Sms, contentDescription = null) },
                     onClick = {
                       overflowExpanded = false
@@ -304,12 +304,12 @@ fun InboxScreen(
               FilterChip(
                 selected = !unreadOnly,
                 onClick = { if (unreadOnly) onToggleUnreadOnly() },
-                label = { Text("All") },
+                label = { Text(s.filterAll) },
               )
               FilterChip(
                 selected = unreadOnly,
                 onClick = { if (!unreadOnly) onToggleUnreadOnly() },
-                label = { Text("Unread") },
+                label = { Text(s.filterUnread) },
               )
               Spacer(modifier = Modifier.weight(1f))
               if (spamCount > 0) {
@@ -330,7 +330,7 @@ fun InboxScreen(
                     )
                     Spacer(modifier = Modifier.width(5.dp))
                     Text(
-                      text = "$spamCount spam",
+                      text = s.spamChipLabel(spamCount),
                       style = MaterialTheme.typography.labelMedium,
                       color = MaterialTheme.colorScheme.onErrorContainer,
                     )
@@ -353,7 +353,7 @@ fun InboxScreen(
         ExtendedFloatingActionButton(
           onClick = onStartNewChat,
           icon = { Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null) },
-          text = { Text(stringResource(R.string.start_chat)) },
+          text = { Text(s.startChat) },
           containerColor = MaterialTheme.colorScheme.primaryContainer,
           contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
           modifier = Modifier.navigationBarsPadding().testTag("start_chat_fab"),
@@ -375,14 +375,13 @@ fun InboxScreen(
         ) {
           Column(modifier = Modifier.padding(14.dp)) {
             Text(
-              text = "Use as your default SMS app",
+              text = s.defaultSmsBannerTitle,
               style = MaterialTheme.typography.titleSmall,
               fontWeight = FontWeight.SemiBold,
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-              text =
-                "Enable full SMS/MMS delivery and automatic carrier spam blocking, or test rules anytime with the simulator.",
+              text = s.defaultSmsBannerBody,
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -392,13 +391,13 @@ fun InboxScreen(
                 onClick = onRequestDefaultSms,
                 modifier = Modifier.height(40.dp).testTag("set_default_sms_button"),
               ) {
-                Text("Set as default")
+                Text(s.setAsDefault)
               }
               TextButton(
                 onClick = onDismissDefaultBanner,
                 modifier = Modifier.height(40.dp),
               ) {
-                Text("Not now")
+                Text(s.notNow)
               }
             }
           }
@@ -431,25 +430,23 @@ fun InboxScreen(
             }
             Text(
               text =
-                if (isArchivedView) "No archived conversations"
-                else if (searchQuery.isNotBlank()) "No matching messages"
-                else "Your inbox is ready",
+                if (isArchivedView) s.emptyArchivedTitle
+                else if (searchQuery.isNotBlank()) s.emptySearchTitle
+                else s.emptyInboxTitle,
               style = MaterialTheme.typography.titleMedium,
             )
             Text(
-              text =
-                if (isArchivedView) "Archived threads appear here."
-                else "Start a chat, simulate an incoming SMS, or load sample conversations and blocking rules.",
+              text = if (isArchivedView) s.emptyArchivedBody else s.emptyInboxBody,
               style = MaterialTheme.typography.bodyMedium,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (!isArchivedView && searchQuery.isBlank()) {
               Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(onClick = onLoadSampleData, modifier = Modifier.testTag("load_sample_button")) {
-                  Text("Load sample chats")
+                  Text(s.loadSampleChatsBtn)
                 }
                 OutlinedButton(onClick = onOpenSimulator) {
-                  Text("Simulate SMS")
+                  Text(s.simulateSmsBtn)
                 }
               }
             }

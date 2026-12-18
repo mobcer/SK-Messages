@@ -8,8 +8,15 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import com.example.data.preferences.AppLanguage
 import com.example.data.preferences.ThemeMode
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.i18n.appStringsFor
+import com.example.ui.i18n.resolveIsFarsi
 
 private val DarkColorScheme =
   darkColorScheme(
@@ -75,8 +82,13 @@ private val LightColorScheme =
 fun MessagesTheme(
   themeMode: ThemeMode = ThemeMode.SYSTEM,
   dynamicColor: Boolean = true,
+  appLanguage: AppLanguage = AppLanguage.SYSTEM,
   content: @Composable () -> Unit,
 ) {
+  val isFarsi = resolveIsFarsi(appLanguage)
+  val strings = appStringsFor(isFarsi)
+  val layoutDirection = if (isFarsi) LayoutDirection.Rtl else LayoutDirection.Ltr
+
   val darkTheme =
     when (themeMode) {
       ThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -94,5 +106,14 @@ fun MessagesTheme(
       else -> LightColorScheme
     }
 
-  MaterialTheme(colorScheme = colorScheme, typography = Typography, content = content)
+  CompositionLocalProvider(
+    LocalAppStrings provides strings,
+    LocalLayoutDirection provides layoutDirection,
+  ) {
+    MaterialTheme(
+      colorScheme = colorScheme,
+      typography = typographyFor(isFarsi),
+      content = content,
+    )
+  }
 }

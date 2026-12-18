@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">پیامک SK</string>
+    <string name="search_messages_hint">جستجوی پیام‌ها</string>
+    <string name="start_chat">شروع گفتگو</string>
+    <string name="nav_messages">پیام‌ها</string>
+    <string name="nav_archived">بایگانی‌شده</string>
+    <string name="nav_spam_blocked">هرزنامه و مسدودشده</string>
+    <string name="nav_blocking_rules">قوانین مسدودسازی</string>
+    <string name="nav_settings">تنظیمات پیام‌ها</string>
+    <string name="mark_all_as_read">علامت‌گذاری همه به‌عنوان خوانده‌شده</string>
+    <string name="simulate_sms">شبیه‌سازی پیامک ورودی</string>
+    <string name="set_default_sms">تنظیم به‌عنوان برنامه پیش‌فرض پیامک</string>
+    <string name="spam_silent_banner">پیام‌های منطبق با قوانین، بی‌صدا و بدون هشدار یا اعلان به این پوشه منتقل می‌شوند.</string>
+    <string name="not_spam">هرزنامه نیست</string>
+    <string name="block_and_report_spam">مسدود کردن و گزارش هرزنامه</string>
+    <string name="manage_blocking_rules">مدیریت قوانین مسدودسازی</string>
+    <string name="add_blocking_rule">افزودن قانون مسدودسازی</string>
+</resources>

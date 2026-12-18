@@ -39,6 +39,7 @@ object SpamRuleMatcher {
     spamProtectionEnabled: Boolean,
     blockUnknownSenders: Boolean,
     isKnownContact: Boolean,
+    isFarsi: Boolean = false,
   ): SpamMatchResult {
     val normalized = PhoneNumberNormalizer.normalize(rawAddress, defaultCountryDialCode)
 
@@ -71,7 +72,7 @@ object SpamRuleMatcher {
         return SpamMatchResult(
           isMatched = true,
           matchedRule = rule,
-          reasonSummary = formatReason(rule),
+          reasonSummary = formatReason(rule, isFarsi),
         )
       }
     }
@@ -85,7 +86,9 @@ object SpamRuleMatcher {
       return SpamMatchResult(
         isMatched = true,
         matchedRule = null,
-        reasonSummary = "Blocked unknown sender (not in contacts)",
+        reasonSummary =
+          if (isFarsi) "فرستنده ناشناس مسدود شد (خارج از مخاطبین)"
+          else "Blocked unknown sender (not in contacts)",
       )
     }
 
@@ -105,22 +108,40 @@ object SpamRuleMatcher {
     return matchesRule(normalized, body, rule, defaultCountryDialCode)
   }
 
-  fun formatReason(rule: BlockingRuleEntity): String {
+  fun formatReason(rule: BlockingRuleEntity, isFarsi: Boolean = false): String {
     val base =
-      when (rule.ruleType) {
-        RuleType.ALLOW_EXCEPTION -> "Allowed: ${rule.pattern}"
-        RuleType.COUNTRY_CODE -> "Country ${ensurePlus(rule.pattern)}"
-        RuleType.PREFIX -> "Prefix ${rule.pattern}*"
-        RuleType.SUFFIX -> "Suffix *${rule.pattern}"
-        RuleType.SERIES_CONTAINS -> "Series *${rule.pattern}*"
-        RuleType.NUMBER_RANGE -> {
-          val prefix = rule.prefixForRange?.takeIf { it.isNotBlank() } ?: ""
-          "Range $prefix${rule.pattern}–$prefix${rule.rangeEnd.orEmpty()}"
+      if (isFarsi) {
+        when (rule.ruleType) {
+          RuleType.ALLOW_EXCEPTION -> "مجاز: ${rule.pattern}"
+          RuleType.COUNTRY_CODE -> "کشور ${ensurePlus(rule.pattern)}"
+          RuleType.PREFIX -> "پیشوند ${rule.pattern}*"
+          RuleType.SUFFIX -> "پسوند *${rule.pattern}"
+          RuleType.SERIES_CONTAINS -> "سری ارقام *${rule.pattern}*"
+          RuleType.NUMBER_RANGE -> {
+            val prefix = rule.prefixForRange?.takeIf { it.isNotBlank() } ?: ""
+            "بازه $prefix${rule.pattern}–$prefix${rule.rangeEnd.orEmpty()}"
+          }
+          RuleType.EXACT -> "مسدود ${rule.pattern}"
+          RuleType.KEYWORD -> "کلیدواژه «${rule.pattern}»"
+          RuleType.LINK_DOMAIN ->
+            if (rule.pattern.trim() == "*") "دارای لینک وب" else "لینک ${rule.pattern}"
         }
-        RuleType.EXACT -> "Blocked ${rule.pattern}"
-        RuleType.KEYWORD -> "Keyword \"${rule.pattern}\""
-        RuleType.LINK_DOMAIN ->
-          if (rule.pattern.trim() == "*") "Contains web link" else "Link ${rule.pattern}"
+      } else {
+        when (rule.ruleType) {
+          RuleType.ALLOW_EXCEPTION -> "Allowed: ${rule.pattern}"
+          RuleType.COUNTRY_CODE -> "Country ${ensurePlus(rule.pattern)}"
+          RuleType.PREFIX -> "Prefix ${rule.pattern}*"
+          RuleType.SUFFIX -> "Suffix *${rule.pattern}"
+          RuleType.SERIES_CONTAINS -> "Series *${rule.pattern}*"
+          RuleType.NUMBER_RANGE -> {
+            val prefix = rule.prefixForRange?.takeIf { it.isNotBlank() } ?: ""
+            "Range $prefix${rule.pattern}–$prefix${rule.rangeEnd.orEmpty()}"
+          }
+          RuleType.EXACT -> "Blocked ${rule.pattern}"
+          RuleType.KEYWORD -> "Keyword \"${rule.pattern}\""
+          RuleType.LINK_DOMAIN ->
+            if (rule.pattern.trim() == "*") "Contains web link" else "Link ${rule.pattern}"
+        }
       }
     return if (rule.label.isNotBlank()) "${rule.label} ($base)" else base
   }

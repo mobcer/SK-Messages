@@ -45,6 +45,9 @@ object SpamPatternAnalyzer {
       "than", "then", "look", "only", "come", "over", "think", "also", "back", "after", "work",
       "first", "well", "even", "want", "because", "these", "give", "most", "hey", "hello", "are",
       "still", "about", "today", "there", "here", "please", "reply", "http", "https", "www",
+      // Farsi stop words
+      "از", "به", "در", "با", "برای", "این", "آن", "است", "هست", "را", "که", "های", "ها",
+      "می", "شد", "یک", "شما", "تا", "یا", "هم", "اگر", "اما", "خود", "روی", "فقط", "اینکه",
     )
 
   private val spamLexiconBoost =
@@ -75,6 +78,25 @@ object SpamPatternAnalyzer {
       "account" to 1.1,
       "bank" to 1.2,
       "click" to 1.3,
+      // Farsi spam lexicon
+      "جایزه" to 1.6,
+      "برنده" to 1.6,
+      "قرعه" to 1.5,
+      "قرعه‌کشی" to 1.7,
+      "وام" to 1.4,
+      "فوری" to 1.5,
+      "مسدود" to 1.4,
+      "لینک" to 1.3,
+      "رایگان" to 1.3,
+      "هدیه" to 1.4,
+      "پرداخت" to 1.3,
+      "مرسوله" to 1.3,
+      "تخفیف" to 1.3,
+      "ثبت‌نام" to 1.2,
+      "کسب" to 1.1,
+      "سود" to 1.3,
+      "بدهکار" to 1.4,
+      "اخطار" to 1.5,
     )
 
   private val urlShorteners =
@@ -107,6 +129,7 @@ object SpamPatternAnalyzer {
     inboxMessages: List<MessageEntity>,
     existingRules: List<BlockingRuleEntity>,
     defaultCountryDialCode: String,
+    isFarsi: Boolean = false,
   ): SpamAnalysisReport {
     val incomingSpamTexts =
       spamMessages
@@ -152,7 +175,7 @@ object SpamPatternAnalyzer {
       if (domain !in inboxDomains && (count >= 1 && (domain in urlShorteners || count >= 2 || avgRisk >= 45))) {
         val rule =
           BlockingRuleEntity(
-            label = "Spam link ($domain)",
+            label = if (isFarsi) "لینک هرزنامه ($domain)" else "Spam link ($domain)",
             ruleType = RuleType.LINK_DOMAIN,
             pattern = domain,
             isEnabled = true,
@@ -163,14 +186,17 @@ object SpamPatternAnalyzer {
             PatternSuggestion(
               id = "link_$domain",
               suggestedRule = rule,
-              categoryLabel = "Suspicious Link",
+              categoryLabel = if (isFarsi) "لینک مشکوک" else "Suspicious Link",
               confidencePercent = conf,
               evidenceSummary =
-                "Found in $count of ${incomingSpamTexts.size} spam text(s) • 0 Inbox occurrences",
-              methodTag = "URL Domain Extractor",
+                if (isFarsi)
+                  "یافت‌شده در $count از ${incomingSpamTexts.size} پیام هرزنامه • ۰ مورد در صندوق ورودی"
+                else
+                  "Found in $count of ${incomingSpamTexts.size} spam text(s) • 0 Inbox occurrences",
+              methodTag = if (isFarsi) "استخراج دامنه لینک" else "URL Domain Extractor",
             )
           )
-          topSignals.add("Domain: $domain ($count)")
+          topSignals.add(if (isFarsi) "دامنه: $domain ($count)" else "Domain: $domain ($count)")
         }
       }
     }
@@ -181,7 +207,7 @@ object SpamPatternAnalyzer {
     if (spamWithUrls >= 2 && inboxWithUrls == 0) {
       val wildcardLinkRule =
         BlockingRuleEntity(
-          label = "Block messages with links",
+          label = if (isFarsi) "مسدودسازی پیام‌های دارای لینک" else "Block messages with links",
           ruleType = RuleType.LINK_DOMAIN,
           pattern = "*",
           isEnabled = true,
@@ -191,11 +217,14 @@ object SpamPatternAnalyzer {
           PatternSuggestion(
             id = "link_wildcard",
             suggestedRule = wildcardLinkRule,
-            categoryLabel = "All Web Links",
+            categoryLabel = if (isFarsi) "تمام لینک‌های وب" else "All Web Links",
             confidencePercent = (70 + spamWithUrls * 7).coerceAtMost(94),
             evidenceSummary =
-              "$spamWithUrls of ${incomingSpamTexts.size} spam messages contain URLs vs 0 in Inbox",
-            methodTag = "URL Frequency Contrast",
+              if (isFarsi)
+                "$spamWithUrls از ${incomingSpamTexts.size} پیام هرزنامه دارای لینک است (۰ در صندوق ورودی)"
+              else
+                "$spamWithUrls of ${incomingSpamTexts.size} spam messages contain URLs vs 0 in Inbox",
+            methodTag = if (isFarsi) "مقایسه فراوانی لینک" else "URL Frequency Contrast",
           )
         )
       }
@@ -272,7 +301,11 @@ object SpamPatternAnalyzer {
       val rule =
         BlockingRuleEntity(
           label =
-            if (term.isBigram) "Phrase: ${term.term}" else "Spam keyword: ${term.term}",
+            if (isFarsi) {
+              if (term.isBigram) "عبارت: ${term.term}" else "کلیدواژه هرزنامه: ${term.term}"
+            } else {
+              if (term.isBigram) "Phrase: ${term.term}" else "Spam keyword: ${term.term}"
+            },
           ruleType = RuleType.KEYWORD,
           pattern = term.term,
           rangeEnd = if (term.isBigram) null else "WHOLE_WORD",
@@ -284,10 +317,18 @@ object SpamPatternAnalyzer {
           PatternSuggestion(
             id = "kw_${term.term}",
             suggestedRule = rule,
-            categoryLabel = if (term.isBigram) "Spam Phrase" else "Spam Keyword",
+            categoryLabel =
+              if (isFarsi) {
+                if (term.isBigram) "عبارت هرزنامه" else "کلیدواژه هرزنامه"
+              } else {
+                if (term.isBigram) "Spam Phrase" else "Spam Keyword"
+              },
             confidencePercent = conf,
             evidenceSummary =
-              "In ${term.spamHits}/$spamDocCount spam texts • ${term.inboxHits} Inbox hits • TF-IDF contrast",
+              if (isFarsi)
+                "در ${term.spamHits}/$spamDocCount هرزنامه • ${term.inboxHits} مورد در صندوق ورودی • تقابل TF-IDF"
+              else
+                "In ${term.spamHits}/$spamDocCount spam texts • ${term.inboxHits} Inbox hits • TF-IDF contrast",
             methodTag = "TF-IDF + Log-Odds",
           )
         )
@@ -327,7 +368,7 @@ object SpamPatternAnalyzer {
         val maxStr = numericValues.max().toString().padStart(width, '0')
         val rangeRule =
           BlockingRuleEntity(
-            label = "Detected series ($prefix)",
+            label = if (isFarsi) "سری شناسایی‌شده ($prefix)" else "Detected series ($prefix)",
             ruleType = RuleType.NUMBER_RANGE,
             prefixForRange = prefix,
             pattern = minStr,
@@ -339,19 +380,22 @@ object SpamPatternAnalyzer {
             PatternSuggestion(
               id = "range_${prefix}_$minStr",
               suggestedRule = rangeRule,
-              categoryLabel = "Sender Series Range",
+              categoryLabel = if (isFarsi) "بازه سری فرستنده" else "Sender Series Range",
               confidencePercent = 91,
               evidenceSummary =
-                "${members.size} spam senders share $prefix and span $minStr–$maxStr",
-              methodTag = "Range Clustering",
+                if (isFarsi)
+                  "${members.size} فرستنده هرزنامه با $prefix شروع شده و بین $minStr–$maxStr هستند"
+                else
+                  "${members.size} spam senders share $prefix and span $minStr–$maxStr",
+              methodTag = if (isFarsi) "خوشه‌بندی بازه" else "Range Clustering",
             )
           )
-          topSignals.add("Series $prefix[$minStr–$maxStr]")
+          topSignals.add(if (isFarsi) "سری $prefix[$minStr–$maxStr]" else "Series $prefix[$minStr–$maxStr]")
         }
       } else {
         val prefixRule =
           BlockingRuleEntity(
-            label = "Detected prefix ($prefix*)",
+            label = if (isFarsi) "پیشوند شناسایی‌شده ($prefix*)" else "Detected prefix ($prefix*)",
             ruleType = RuleType.PREFIX,
             pattern = prefix,
             isEnabled = true,
@@ -361,13 +405,15 @@ object SpamPatternAnalyzer {
             PatternSuggestion(
               id = "prefix_$prefix",
               suggestedRule = prefixRule,
-              categoryLabel = "Sender Prefix",
+              categoryLabel = if (isFarsi) "پیشوند فرستنده" else "Sender Prefix",
               confidencePercent = (78 + members.size * 6).coerceAtMost(96),
-              evidenceSummary = "${members.size} quarantined senders begin with $prefix",
-              methodTag = "Prefix Clustering",
+              evidenceSummary =
+                if (isFarsi) "${members.size} فرستنده قرنطینه‌شده با $prefix شروع می‌شوند"
+                else "${members.size} quarantined senders begin with $prefix",
+              methodTag = if (isFarsi) "خوشه‌بندی پیشوند" else "Prefix Clustering",
             )
           )
-          topSignals.add("Prefix $prefix*")
+          topSignals.add(if (isFarsi) "پیشوند $prefix*" else "Prefix $prefix*")
         }
       }
     }
@@ -382,7 +428,7 @@ object SpamPatternAnalyzer {
     for ((suffix, members) in suffixGroups.entries.take(2)) {
       val suffixRule =
         BlockingRuleEntity(
-          label = "Detected suffix (*$suffix)",
+          label = if (isFarsi) "پسوند شناسایی‌شده (*$suffix)" else "Detected suffix (*$suffix)",
           ruleType = RuleType.SUFFIX,
           pattern = suffix,
           isEnabled = true,
@@ -392,13 +438,15 @@ object SpamPatternAnalyzer {
           PatternSuggestion(
             id = "suffix_$suffix",
             suggestedRule = suffixRule,
-            categoryLabel = "Sender Suffix",
+            categoryLabel = if (isFarsi) "پسوند فرستنده" else "Sender Suffix",
             confidencePercent = (76 + members.size * 6).coerceAtMost(94),
-            evidenceSummary = "${members.size} spam senders end with $suffix",
-            methodTag = "Suffix Clustering",
+            evidenceSummary =
+              if (isFarsi) "${members.size} فرستنده هرزنامه به $suffix ختم می‌شوند"
+              else "${members.size} spam senders end with $suffix",
+            methodTag = if (isFarsi) "خوشه‌بندی پسوند" else "Suffix Clustering",
           )
         )
-        topSignals.add("Suffix *$suffix")
+        topSignals.add(if (isFarsi) "پسوند *$suffix" else "Suffix *$suffix")
       }
     }
 
@@ -411,7 +459,7 @@ object SpamPatternAnalyzer {
         if (hits >= 2) {
           val countryRule =
             BlockingRuleEntity(
-              label = "${country.name} spam wave",
+              label = if (isFarsi) "موج هرزنامه ${country.name}" else "${country.name} spam wave",
               ruleType = RuleType.COUNTRY_CODE,
               pattern = country.dialCode,
               isEnabled = true,
@@ -421,13 +469,15 @@ object SpamPatternAnalyzer {
               PatternSuggestion(
                 id = "country_${country.dialCode}",
                 suggestedRule = countryRule,
-                categoryLabel = "Country Code",
+                categoryLabel = if (isFarsi) "کد کشور" else "Country Code",
                 confidencePercent = (80 + hits * 5).coerceAtMost(95),
-                evidenceSummary = "$hits spam senders originate from ${country.name} (${country.dialCode})",
-                methodTag = "Origin Clustering",
+                evidenceSummary =
+                  if (isFarsi) "$hits فرستنده هرزنامه از کشور ${country.dialCode} هستند"
+                  else "$hits spam senders originate from ${country.name} (${country.dialCode})",
+                methodTag = if (isFarsi) "خوشه‌بندی مبدا" else "Origin Clustering",
               )
             )
-            topSignals.add("Origin ${country.dialCode} ($hits)")
+            topSignals.add(if (isFarsi) "مبدا ${country.dialCode} ($hits)" else "Origin ${country.dialCode} ($hits)")
           }
         }
       }
@@ -471,8 +521,8 @@ object SpamPatternAnalyzer {
     return text
       .lowercase()
       .replace(Regex("https?://\\S+|www\\.\\S+"), " ")
-      .split(Regex("[^a-z0-9]+"))
-      .filter { it.length >= 3 && it !in stopWords && !it.all { ch -> ch.isDigit() } }
+      .split(Regex("[^\\p{L}\\p{N}\\u200c]+"))
+      .filter { it.length >= 2 && it !in stopWords && !it.all { ch -> ch.isDigit() } }
   }
 
   private fun bigrams(tokens: List<String>): List<String> {

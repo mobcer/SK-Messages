@@ -18,6 +18,7 @@ private val Context.settingsDataStore: DataStore<Preferences> by
 class AppSettingsRepository(private val context: Context) {
 
   private object Keys {
+    val APP_LANGUAGE = stringPreferencesKey("app_language")
     val THEME_MODE = stringPreferencesKey("theme_mode")
     val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
     val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
@@ -54,6 +55,7 @@ class AppSettingsRepository(private val context: Context) {
   val settingsFlow: Flow<AppSettingsState> =
     context.settingsDataStore.data.map { prefs ->
       AppSettingsState(
+        appLanguage = enumOrDefault(prefs[Keys.APP_LANGUAGE], AppLanguage.SYSTEM),
         themeMode = enumOrDefault(prefs[Keys.THEME_MODE], ThemeMode.SYSTEM),
         dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: true,
         notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: true,
@@ -86,6 +88,10 @@ class AppSettingsRepository(private val context: Context) {
         defaultSmsBannerDismissed = prefs[Keys.DEFAULT_BANNER_DISMISSED] ?: false,
       )
     }
+
+  suspend fun setAppLanguage(language: AppLanguage) = edit {
+    it[Keys.APP_LANGUAGE] = language.name
+  }
 
   suspend fun updateThemeMode(mode: ThemeMode) = edit { it[Keys.THEME_MODE] = mode.name }
 
