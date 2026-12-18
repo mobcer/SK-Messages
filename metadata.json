@@ -1,0 +1,6 @@
+{
+  "name": "SK Messages",
+  "description": "Android 15-style SMS messaging app with guided number pattern, series, and country-code spam blocking rules and silent spam quarantine.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

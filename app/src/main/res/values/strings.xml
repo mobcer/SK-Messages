@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">SK Messages</string>
+    <string name="search_messages_hint">Search messages</string>
+    <string name="start_chat">Start chat</string>
+    <string name="nav_messages">Messages</string>
+    <string name="nav_archived">Archived</string>
+    <string name="nav_spam_blocked">Spam &amp; blocked</string>
+    <string name="nav_blocking_rules">Blocking rules</string>
+    <string name="nav_settings">Messages settings</string>
+    <string name="mark_all_as_read">Mark all as read</string>
+    <string name="simulate_sms">Simulate incoming SMS</string>
+    <string name="set_default_sms">Set as default SMS app</string>
+    <string name="spam_silent_banner">Matching messages are moved here silently with no alerts or notifications.</string>
+    <string name="not_spam">Not spam</string>
+    <string name="block_and_report_spam">Block &amp; report spam</string>
+    <string name="manage_blocking_rules">Manage blocking rules</string>
+    <string name="add_blocking_rule">Add blocking rule</string>
+</resources>

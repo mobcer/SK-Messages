@@ -1,0 +1,622 @@
+package com.example.ui.screens
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.local.ConversationEntity
+import com.example.data.local.ConversationFolder
+import com.example.data.local.MessageDirection
+import com.example.data.local.MessageEntity
+import com.example.data.local.MessageStatus
+import com.example.data.preferences.AppSettingsState
+import com.example.domain.spam.PhoneNumberNormalizer
+import com.example.ui.components.ContactAvatar
+import com.example.ui.theme.MonoFontFamily
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ConversationScreen(
+  conversation: ConversationEntity?,
+  messages: List<MessageEntity>,
+  settings: AppSettingsState,
+  showBackButton: Boolean,
+  onBack: () -> Unit,
+  onSendMessage: (String) -> Unit,
+  onSimulateIncomingReply: (String, String) -> Unit,
+  onToggleMute: () -> Unit,
+  onArchive: () -> Unit,
+  onBlockAndReportSpam: () -> Unit,
+  onMarkNotSpam: () -> Unit,
+  onDelete: () -> Unit,
+  onTextScaleChanged: (Float) -> Unit,
+  onShowMessage: (String) -> Unit = {},
+) {
+  val context = LocalContext.current
+  var composerText by remember { mutableStateOf("") }
+  var menuExpanded by remember { mutableStateOf(false) }
+  var showDetailsDialog by remember { mutableStateOf(false) }
+  var localScale by remember(settings.messageTextScale) {
+    mutableFloatStateOf(settings.messageTextScale)
+  }
+  val listState = rememberLazyListState()
+
+  LaunchedEffect(messages.size) {
+    if (messages.isNotEmpty()) {
+      listState.animateScrollToItem(messages.lastIndex)
+    }
+  }
+
+  if (conversation == null) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+      Text(
+        text = "Select a conversation",
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+    return
+  }
+
+  val isSpam = conversation.folder == ConversationFolder.SPAM
+  val title =
+    conversation.contactName?.takeIf { it.isNotBlank() }
+      ?: PhoneNumberNormalizer.formatForDisplay(conversation.address)
+
+  Scaffold(
+    contentWindowInsets = WindowInsets.statusBars,
+    topBar = {
+      TopAppBar(
+        colors =
+          TopAppBarDefaults.topAppBarColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+          ),
+        navigationIcon = {
+          if (showBackButton) {
+            IconButton(onClick = onBack, modifier = Modifier.testTag("thread_back_button")) {
+              Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            }
+          }
+        },
+        title = {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            ContactAvatar(
+              displayName = conversation.contactName,
+              address = conversation.address,
+              colorSeed = conversation.avatarColorSeed,
+              isSpam = isSpam,
+              size = 38.dp,
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Column {
+              Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+              Text(
+                text =
+                  if (isSpam) "Spam & blocked"
+                  else if (settings.rcsEnabled) "RCS • ${conversation.address}"
+                  else "SMS • ${conversation.address}",
+                style = MaterialTheme.typography.bodySmall,
+                color =
+                  if (isSpam) MaterialTheme.colorScheme.error
+                  else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+          }
+        },
+        actions = {
+          IconButton(
+            onClick = {
+              val dialIntent =
+                Intent(Intent.ACTION_DIAL, Uri.parse("tel:${conversation.address}"))
+              runCatching { context.startActivity(dialIntent) }
+            }
+          ) {
+            Icon(Icons.Default.Call, contentDescription = "Call sender")
+          }
+          Box {
+            IconButton(
+              onClick = { menuExpanded = true },
+              modifier = Modifier.testTag("thread_overflow_button"),
+            ) {
+              Icon(Icons.Default.MoreVert, contentDescription = "Conversation options")
+            }
+            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+              DropdownMenuItem(
+                text = { Text("Details") },
+                leadingIcon = { Icon(Icons.Default.Info, contentDescription = null) },
+                onClick = {
+                  menuExpanded = false
+                  showDetailsDialog = true
+                },
+              )
+              DropdownMenuItem(
+                text = {
+                  Text(if (conversation.isMuted) "Unmute notifications" else "Mute notifications")
+                },
+                leadingIcon = {
+                  Icon(
+                    if (conversation.isMuted) Icons.AutoMirrored.Filled.VolumeUp
+                    else Icons.AutoMirrored.Filled.VolumeOff,
+                    contentDescription = null,
+                  )
+                },
+                onClick = {
+                  menuExpanded = false
+                  onToggleMute()
+                },
+              )
+              if (isSpam) {
+                DropdownMenuItem(
+                  text = { Text("Not spam (move to Inbox)") },
+                  leadingIcon = { Icon(Icons.Default.CheckCircle, contentDescription = null) },
+                  onClick = {
+                    menuExpanded = false
+                    onMarkNotSpam()
+                  },
+                )
+              } else {
+                DropdownMenuItem(
+                  text = { Text("Archive") },
+                  leadingIcon = { Icon(Icons.Default.Archive, contentDescription = null) },
+                  onClick = {
+                    menuExpanded = false
+                    onArchive()
+                    onBack()
+                  },
+                )
+                DropdownMenuItem(
+                  text = { Text("Block & report spam") },
+                  leadingIcon = {
+                    Icon(
+                      Icons.Default.Shield,
+                      contentDescription = null,
+                      tint = MaterialTheme.colorScheme.error,
+                    )
+                  },
+                  onClick = {
+                    menuExpanded = false
+                    onBlockAndReportSpam()
+                  },
+                )
+              }
+              DropdownMenuItem(
+                text = { Text("Simulate reply from sender") },
+                leadingIcon = { Icon(Icons.Default.Science, contentDescription = null) },
+                onClick = {
+                  menuExpanded = false
+                  onSimulateIncomingReply(
+                    conversation.address,
+                    "Simulated follow-up message at ${SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())}",
+                  )
+                },
+              )
+              DropdownMenuItem(
+                text = { Text("Delete") },
+                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
+                onClick = {
+                  menuExpanded = false
+                  onDelete()
+                  onBack()
+                },
+              )
+            }
+          }
+        },
+      )
+    },
+    bottomBar = {
+      if (isSpam) {
+        Surface(
+          color = MaterialTheme.colorScheme.surfaceContainerHigh,
+          modifier = Modifier.fillMaxWidth().navigationBarsPadding(),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            OutlinedButton(
+              onClick = {
+                onDelete()
+                onBack()
+              },
+              modifier = Modifier.weight(1f).height(48.dp),
+            ) {
+              Text("Delete")
+            }
+            Button(
+              onClick = onMarkNotSpam,
+              colors =
+                ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+              modifier = Modifier.weight(1f).height(48.dp).testTag("thread_not_spam_button"),
+            ) {
+              Text("Not spam")
+            }
+          }
+        }
+      } else {
+        Surface(
+          color = MaterialTheme.colorScheme.surface,
+          tonalElevation = 2.dp,
+          modifier = Modifier.fillMaxWidth().imePadding().navigationBarsPadding(),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.Bottom,
+          ) {
+            Surface(
+              color = MaterialTheme.colorScheme.surfaceContainerHigh,
+              shape = RoundedCornerShape(24.dp),
+              modifier = Modifier.weight(1f),
+            ) {
+              TextField(
+                value = composerText,
+                onValueChange = { composerText = it },
+                placeholder = {
+                  Text(if (settings.rcsEnabled) "RCS message" else "Text message")
+                },
+                maxLines = 5,
+                colors =
+                  TextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                  ),
+                modifier = Modifier.fillMaxWidth().testTag("composer_input"),
+              )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            FilledIconButton(
+              onClick = {
+                val text = composerText.trim()
+                if (text.isNotEmpty()) {
+                  onSendMessage(text)
+                  composerText = ""
+                }
+              },
+              enabled = composerText.isNotBlank(),
+              modifier = Modifier.size(48.dp).testTag("send_message_button"),
+            ) {
+              Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send")
+            }
+          }
+        }
+      }
+    },
+  ) { innerPadding ->
+    Column(
+      modifier =
+        Modifier.fillMaxSize()
+          .padding(innerPadding)
+          .let { base ->
+            if (settings.pinchToZoomText) {
+              base.pointerInput(Unit) {
+                detectTransformGestures { _, _, zoom, _ ->
+                  if (zoom != 1f) {
+                    val updated = (localScale * zoom).coerceIn(0.8f, 1.8f)
+                    localScale = updated
+                    onTextScaleChanged(updated)
+                  }
+                }
+              }
+            } else {
+              base
+            }
+          }
+    ) {
+      if (isSpam) {
+        Surface(
+          color = MaterialTheme.colorScheme.errorContainer,
+          shape = RoundedCornerShape(14.dp),
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+        ) {
+          Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Icon(
+              imageVector = Icons.Default.Shield,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.error,
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Column {
+              Text(
+                text = "Filtered silently to Spam & blocked",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+              )
+              if (!conversation.matchedRuleSummary.isNullOrBlank()) {
+                Text(
+                  text = "Reason: ${conversation.matchedRuleSummary}",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+              }
+            }
+          }
+        }
+      }
+
+      LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        itemsIndexed(messages, key = { _, msg -> msg.id }) { index, msg ->
+          val showDateHeader =
+            index == 0 || !isSameDay(messages[index - 1].timestamp, msg.timestamp)
+          if (showDateHeader) {
+            DateDividerPill(timestamp = msg.timestamp)
+          }
+          MessageBubble(
+            message = msg,
+            textScale = localScale,
+            showReadStatus = settings.sendReadReceipts,
+            onCopyOtp = { code ->
+              val clipboard =
+                context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+              clipboard?.setPrimaryClip(ClipData.newPlainText("OTP Code", code))
+              onShowMessage("Copied code $code")
+            },
+          )
+        }
+      }
+    }
+  }
+
+  if (showDetailsDialog) {
+    AlertDialog(
+      onDismissRequest = { showDetailsDialog = false },
+      title = { Text("Conversation details") },
+      text = {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Text(
+            text = "Number: ${conversation.address}",
+            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = MonoFontFamily),
+          )
+          Text(
+            text = "Normalized: ${conversation.normalizedAddress}",
+            style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          Text(
+            text = "Folder: ${conversation.folder.name}",
+            style = MaterialTheme.typography.bodyMedium,
+          )
+          if (!conversation.matchedRuleSummary.isNullOrBlank()) {
+            Text(
+              text = "Matched rule: ${conversation.matchedRuleSummary}",
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.error,
+            )
+          }
+        }
+      },
+      confirmButton = {
+        TextButton(onClick = { showDetailsDialog = false }) { Text("Close") }
+      },
+    )
+  }
+}
+
+@Composable
+private fun DateDividerPill(timestamp: Long) {
+  Box(
+    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+    contentAlignment = Alignment.Center,
+  ) {
+    Surface(
+      color = MaterialTheme.colorScheme.surfaceContainerHigh,
+      shape = RoundedCornerShape(12.dp),
+    ) {
+      Text(
+        text = formatDayDivider(timestamp),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+      )
+    }
+  }
+}
+
+@Composable
+private fun MessageBubble(
+  message: MessageEntity,
+  textScale: Float,
+  showReadStatus: Boolean,
+  onCopyOtp: (String) -> Unit,
+) {
+  val isOutgoing = message.direction == MessageDirection.OUTGOING
+  val alignment = if (isOutgoing) Alignment.End else Alignment.Start
+  val bubbleColor =
+    when {
+      isOutgoing -> MaterialTheme.colorScheme.primaryContainer
+      message.isSpamFiltered -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
+      else -> MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+  val textColor =
+    when {
+      isOutgoing -> MaterialTheme.colorScheme.onPrimaryContainer
+      message.isSpamFiltered -> MaterialTheme.colorScheme.onErrorContainer
+      else -> MaterialTheme.colorScheme.onSurface
+    }
+  val shape =
+    if (isOutgoing) {
+      RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 6.dp)
+    } else {
+      RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 20.dp)
+    }
+
+  val otpCode =
+    remember(message.body, isOutgoing, message.isSpamFiltered) {
+      if (!isOutgoing && !message.isSpamFiltered) extractOtpCode(message.body) else null
+    }
+
+  Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = alignment) {
+    Surface(
+      color = bubbleColor,
+      shape = shape,
+      modifier = Modifier.widthIn(max = 310.dp),
+    ) {
+      Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Text(
+          text = message.body,
+          style = MaterialTheme.typography.bodyLarge.copy(fontSize = (15.5f * textScale).sp),
+          color = textColor,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.End,
+        ) {
+          Text(
+            text = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(message.timestamp)),
+            style = MaterialTheme.typography.labelSmall,
+            color = textColor.copy(alpha = 0.7f),
+          )
+          if (isOutgoing && showReadStatus) {
+            Spacer(modifier = Modifier.width(4.dp))
+            Icon(
+              imageVector = Icons.Default.DoneAll,
+              contentDescription = message.status.name,
+              tint =
+                if (message.status == MessageStatus.DELIVERED) MaterialTheme.colorScheme.primary
+                else textColor.copy(alpha = 0.6f),
+              modifier = Modifier.size(14.dp),
+            )
+          }
+        }
+      }
+    }
+
+    if (otpCode != null) {
+      Spacer(modifier = Modifier.height(4.dp))
+      AssistChip(
+        onClick = { onCopyOtp(otpCode) },
+        leadingIcon = {
+          Icon(
+            imageVector = Icons.Default.ContentCopy,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+          )
+        },
+        label = { Text("Copy \"$otpCode\"") },
+        modifier = Modifier.testTag("copy_otp_chip"),
+      )
+    }
+  }
+}
+
+private fun extractOtpCode(body: String): String? {
+  val lower = body.lowercase()
+  val hasContext =
+    listOf("code", "otp", "pin", "verification", "verify", "passcode", "security")
+      .any { lower.contains(it) }
+  if (!hasContext) return null
+  val match = Regex("""\b(\d{4,8})\b""").find(body)
+  return match?.groupValues?.getOrNull(1)
+}
+
+private fun isSameDay(t1: Long, t2: Long): Boolean {
+  val c1 = Calendar.getInstance().apply { timeInMillis = t1 }
+  val c2 = Calendar.getInstance().apply { timeInMillis = t2 }
+  return c1.get(Calendar.YEAR) == c2.get(Calendar.YEAR) &&
+    c1.get(Calendar.DAY_OF_YEAR) == c2.get(Calendar.DAY_OF_YEAR)
+}
+
+private fun formatDayDivider(timestamp: Long): String {
+  val now = System.currentTimeMillis()
+  return when {
+    isSameDay(timestamp, now) -> "Today"
+    isSameDay(timestamp, now - 86_400_000L) -> "Yesterday"
+    else -> SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(Date(timestamp))
+  }
+}
