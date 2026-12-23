@@ -84,12 +84,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
+import com.example.data.SpamStats
 import com.example.data.local.BlockingRuleEntity
 import com.example.data.local.WhitelistedSenderEntity
 import com.example.domain.spam.CountryCatalog
 import com.example.domain.spam.PhoneNumberNormalizer
 import com.example.domain.spam.RuleType
 import com.example.domain.spam.SpamRuleMatcher
+import com.example.ui.components.SpamStatsSummaryCard
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.i18n.localizedDescription
 import com.example.ui.i18n.localizedName
@@ -102,6 +104,7 @@ import kotlinx.coroutines.launch
 fun BlockingRulesScreen(
   rules: List<BlockingRuleEntity>,
   whitelist: List<WhitelistedSenderEntity>,
+  spamStats: SpamStats,
   spamProtectionEnabled: Boolean,
   onEnableSpamProtection: () -> Unit,
   onBack: () -> Unit,
@@ -227,6 +230,10 @@ fun BlockingRulesScreen(
     },
   ) { innerPadding ->
     Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+      SpamStatsSummaryCard(
+        stats = spamStats,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+      )
       if (!spamProtectionEnabled) {
         Surface(
           color = MaterialTheme.colorScheme.errorContainer,

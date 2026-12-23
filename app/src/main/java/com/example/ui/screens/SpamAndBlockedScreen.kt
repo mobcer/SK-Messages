@@ -74,6 +74,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.SpamStats
+import com.example.data.local.BlockingRuleEntity
 import com.example.data.local.ConversationEntity
 import com.example.data.preferences.SwipeAction
 import com.example.domain.spam.PatternSuggestion
@@ -81,13 +83,18 @@ import com.example.domain.spam.SpamAnalysisReport
 import com.example.domain.spam.SpamRuleMatcher
 import com.example.ui.SpamFilterCategory
 import com.example.ui.components.ConversationListItem
+import com.example.ui.components.SpamStatsSummaryCard
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.MonoFontFamily
+import com.example.ui.theme.OnSpamBadgeRed
+import com.example.ui.theme.SpamBadgeRed
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SpamAndBlockedScreen(
   spamConversations: List<ConversationEntity>,
+  rules: List<BlockingRuleEntity>,
+  spamStats: SpamStats,
   activeFilter: SpamFilterCategory,
   activeRuleCount: Int,
   autoPurgeDays: Int,
@@ -159,15 +166,6 @@ fun SpamAndBlockedScreen(
               tint = MaterialTheme.colorScheme.primary,
             )
           }
-          IconButton(
-            onClick = onOpenBlockingRules,
-            modifier = Modifier.testTag("spam_open_rules_button"),
-          ) {
-            Icon(
-              imageVector = Icons.Default.Tune,
-              contentDescription = s.navBlockingRules,
-            )
-          }
           Box {
             IconButton(
               onClick = { menuExpanded = true },
@@ -231,52 +229,31 @@ fun SpamAndBlockedScreen(
         },
       )
     },
-    floatingActionButton = {
-      ExtendedFloatingActionButton(
-        onClick = onOpenBlockingRules,
-        icon = { Icon(Icons.Default.Shield, contentDescription = null) },
-        text = { Text(s.blockingRulesFab) },
-        containerColor = MaterialTheme.colorScheme.errorContainer,
-        contentColor = MaterialTheme.colorScheme.onErrorContainer,
-        modifier = Modifier.navigationBarsPadding().testTag("manage_rules_fab"),
-      )
-    },
   ) { innerPadding ->
     Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-      Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(14.dp),
+      Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Row(verticalAlignment = Alignment.CenterVertically) {
+        SpamStatsSummaryCard(stats = spamStats)
+        Text(
+          text = s.spamSilentBanner,
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.padding(horizontal = 4.dp),
+        )
+        if (spamConversations.isNotEmpty()) {
+          FilledTonalButton(
+            onClick = onAnalyzeSpam,
+            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("analyze_spam_button"),
+          ) {
             Icon(
-              imageVector = Icons.Default.Shield,
+              imageVector = Icons.Default.AutoAwesome,
               contentDescription = null,
-              tint = MaterialTheme.colorScheme.error,
-              modifier = Modifier.size(20.dp),
+              modifier = Modifier.size(18.dp),
             )
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(
-              text = s.spamSilentBanner,
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-              modifier = Modifier.weight(1f),
-            )
-          }
-          if (spamConversations.isNotEmpty()) {
-            FilledTonalButton(
-              onClick = onAnalyzeSpam,
-              modifier = Modifier.fillMaxWidth().height(42.dp).testTag("analyze_spam_button"),
-            ) {
-              Icon(
-                imageVector = Icons.Default.AutoAwesome,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-              )
-              Spacer(modifier = Modifier.width(8.dp))
-              Text(s.analyzeSpamButton)
-            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(s.analyzeSpamButton)
           }
         }
       }
@@ -334,6 +311,22 @@ fun SpamAndBlockedScreen(
           contentPadding = PaddingValues(bottom = 96.dp),
         ) {
           items(spamConversations, key = { it.id }) { conv ->
+            val localizedReason =
+              remember(
+                conv.matchedRuleId,
+                conv.matchedRuleType,
+                conv.matchedRuleSummary,
+                rules,
+                s.isFarsi,
+              ) {
+                SpamRuleMatcher.resolveLocalizedReason(
+                  matchedRuleId = conv.matchedRuleId,
+                  matchedRuleType = conv.matchedRuleType,
+                  storedSummary = conv.matchedRuleSummary,
+                  rules = rules,
+                  isFarsi = s.isFarsi,
+                )
+              }
             Column {
               ConversationListItem(
                 conversation = conv,
@@ -343,6 +336,7 @@ fun SpamAndBlockedScreen(
                 onClick = { onOpenConversation(conv.id) },
                 onLongClick = {},
                 onSwipe = {},
+                spamReasonOverride = localizedReason,
               )
               Row(
                 modifier = Modifier.fillMaxWidth().padding(start = 76.dp, end = 16.dp, bottom = 8.dp),
@@ -564,13 +558,14 @@ fun SpamAnalysisSheet(
                     verticalAlignment = Alignment.CenterVertically,
                   ) {
                     Surface(
-                      color = MaterialTheme.colorScheme.errorContainer,
+                      color = SpamBadgeRed,
                       shape = RoundedCornerShape(6.dp),
                     ) {
                       Text(
                         text = suggestion.categoryLabel,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        fontWeight = FontWeight.Medium,
+                        color = OnSpamBadgeRed,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                       )
                     }

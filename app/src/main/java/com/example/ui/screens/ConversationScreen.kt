@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -69,16 +70,21 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.local.BlockingRuleEntity
 import com.example.data.local.ConversationEntity
 import com.example.data.local.ConversationFolder
 import com.example.data.local.MessageDirection
@@ -86,10 +92,13 @@ import com.example.data.local.MessageEntity
 import com.example.data.local.MessageStatus
 import com.example.data.preferences.AppSettingsState
 import com.example.domain.spam.PhoneNumberNormalizer
+import com.example.domain.spam.SpamRuleMatcher
 import com.example.ui.components.ContactAvatar
 import com.example.ui.i18n.AppStrings
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.MonoFontFamily
+import com.example.ui.theme.OnSpamBadgeRed
+import com.example.ui.theme.SpamBadgeRed
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -112,6 +121,7 @@ fun ConversationScreen(
   onDelete: () -> Unit,
   onTextScaleChanged: (Float) -> Unit,
   onShowMessage: (String) -> Unit = {},
+  rules: List<BlockingRuleEntity> = emptyList(),
 ) {
   val context = LocalContext.current
   val s = LocalAppStrings.current
@@ -141,6 +151,22 @@ fun ConversationScreen(
   }
 
   val isSpam = conversation.folder == ConversationFolder.SPAM
+  val localizedSpamReason =
+    remember(
+      conversation.matchedRuleId,
+      conversation.matchedRuleType,
+      conversation.matchedRuleSummary,
+      rules,
+      s.isFarsi,
+    ) {
+      SpamRuleMatcher.resolveLocalizedReason(
+        matchedRuleId = conversation.matchedRuleId,
+        matchedRuleType = conversation.matchedRuleType,
+        storedSummary = conversation.matchedRuleSummary,
+        rules = rules,
+        isFarsi = s.isFarsi,
+      )
+    }
   val isNumericTitle = conversation.contactName.isNullOrBlank()
   val title =
     conversation.contactName?.takeIf { it.isNotBlank() }
@@ -420,18 +446,22 @@ fun ConversationScreen(
               tint = MaterialTheme.colorScheme.error,
             )
             Spacer(modifier = Modifier.width(10.dp))
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
               Text(
                 text = s.spamBannerTitle,
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onErrorContainer,
               )
-              if (!conversation.matchedRuleSummary.isNullOrBlank()) {
-                Text(
-                  text = s.reasonPrefix(conversation.matchedRuleSummary),
-                  style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.onErrorContainer,
-                )
+              if (!localizedSpamReason.isNullOrBlank()) {
+                Surface(color = SpamBadgeRed, shape = RoundedCornerShape(6.dp)) {
+                  Text(
+                    text = s.reasonPrefix(localizedSpamReason),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = OnSpamBadgeRed,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                  )
+                }
               }
             }
           }
@@ -486,12 +516,15 @@ fun ConversationScreen(
             text = s.detailFolder(conversation.folder),
             style = MaterialTheme.typography.bodyMedium,
           )
-          if (!conversation.matchedRuleSummary.isNullOrBlank()) {
-            Text(
-              text = s.detailMatchedRule(conversation.matchedRuleSummary),
-              style = MaterialTheme.typography.bodyMedium,
-              color = MaterialTheme.colorScheme.error,
-            )
+          if (!localizedSpamReason.isNullOrBlank()) {
+            Surface(color = SpamBadgeRed, shape = RoundedCornerShape(6.dp)) {
+              Text(
+                text = s.detailMatchedRule(localizedSpamReason),
+                style = MaterialTheme.typography.labelMedium,
+                color = OnSpamBadgeRed,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+              )
+            }
           }
         }
       },
@@ -531,7 +564,10 @@ private fun MessageBubble(
   onCopyOtp: (String) -> Unit,
 ) {
   val isOutgoing = message.direction == MessageDirection.OUTGOING
-  val alignment = if (isOutgoing) Alignment.End else Alignment.Start
+  val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl || s.isFarsi
+  // Explicitly map sender/receiver sides physically so bubbles flip horizontally between LTR (EN) & RTL (FA)
+  val bubbleOnRight = if (isRtl) !isOutgoing else isOutgoing
+  val alignment = if (bubbleOnRight) AbsoluteAlignment.Right else AbsoluteAlignment.Left
   val bubbleColor =
     when {
       isOutgoing -> MaterialTheme.colorScheme.primaryContainer
@@ -545,10 +581,20 @@ private fun MessageBubble(
       else -> MaterialTheme.colorScheme.onSurface
     }
   val shape =
-    if (isOutgoing) {
-      RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 6.dp)
+    if (bubbleOnRight) {
+      AbsoluteRoundedCornerShape(
+        topLeft = 20.dp,
+        topRight = 20.dp,
+        bottomRight = 6.dp,
+        bottomLeft = 20.dp,
+      )
     } else {
-      RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 20.dp)
+      AbsoluteRoundedCornerShape(
+        topLeft = 20.dp,
+        topRight = 20.dp,
+        bottomRight = 20.dp,
+        bottomLeft = 6.dp,
+      )
     }
 
   val otpCode =
@@ -557,7 +603,10 @@ private fun MessageBubble(
     }
   val locale = if (s.isFarsi) Locale("fa") else Locale.getDefault()
 
-  Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = alignment) {
+  Column(
+    modifier = Modifier.fillMaxWidth().testTag(if (isOutgoing) "bubble_outgoing" else "bubble_incoming"),
+    horizontalAlignment = alignment,
+  ) {
     Surface(
       color = bubbleColor,
       shape = shape,

@@ -43,13 +43,17 @@ class SmsDeliverReceiver : BroadcastReceiver() {
               timestamp = timestamp,
               isSimulated = false,
             )
-          DefaultSmsHelper.persistIncomingToSystemProvider(
-            context = appContext,
-            address = address,
-            body = body,
-            timestamp = timestamp,
-            isSpam = outcome.filteredAsSpam,
-          )
+          val systemSmsId =
+            DefaultSmsHelper.persistIncomingToSystemProvider(
+              context = appContext,
+              address = address,
+              body = body,
+              timestamp = timestamp,
+              isSpam = outcome.filteredAsSpam,
+            )
+          if (systemSmsId != null && outcome.messageId > 0L) {
+            repo.attachSystemSmsId(outcome.messageId, systemSmsId)
+          }
         }
       } finally {
         pendingResult.finish()

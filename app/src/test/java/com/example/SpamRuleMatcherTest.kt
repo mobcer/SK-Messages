@@ -319,4 +319,58 @@ class SpamRuleMatcherTest {
     assertTrue(enReason.contains("0000"))
     assertTrue(faReason.contains("0000") && faReason != enReason)
   }
+
+  @Test
+  fun resolvesLegacyAndLiveReasonsInFarsiAndEnglish() {
+    val prefixRule =
+      BlockingRuleEntity(
+        id = 42,
+        label = "Toll-free telemarketers",
+        ruleType = RuleType.PREFIX,
+        pattern = "+1800",
+      )
+
+    // Live lookup when rule exists
+    val liveFa =
+      SpamRuleMatcher.resolveLocalizedReason(
+        matchedRuleId = 42,
+        matchedRuleType = RuleType.PREFIX,
+        storedSummary = "Toll-free telemarketers (Prefix +1800*)",
+        rules = listOf(prefixRule),
+        isFarsi = true,
+      )
+    assertEquals("تبلیغات شماره‌های رایگان (پیشوند +1800*)", liveFa)
+
+    // Legacy stored English string when rule is gone
+    val legacyFa =
+      SpamRuleMatcher.resolveLocalizedReason(
+        matchedRuleId = null,
+        matchedRuleType = RuleType.COUNTRY_CODE,
+        storedSummary = "UK scam wave (Country +44)",
+        rules = emptyList(),
+        isFarsi = true,
+      )
+    assertEquals("موج هرزنامه بریتانیا (کشور +44)", legacyFa)
+
+    // Legacy manual block string translated both ways
+    val manualFa =
+      SpamRuleMatcher.resolveLocalizedReason(
+        matchedRuleId = null,
+        matchedRuleType = RuleType.EXACT,
+        storedSummary = "Manually blocked (+15550199)",
+        rules = emptyList(),
+        isFarsi = true,
+      )
+    assertEquals("انتقال دستی به هرزنامه (+15550199)", manualFa)
+
+    val unknownFa =
+      SpamRuleMatcher.resolveLocalizedReason(
+        matchedRuleId = null,
+        matchedRuleType = null,
+        storedSummary = "Blocked unknown sender (not in contacts)",
+        rules = emptyList(),
+        isFarsi = true,
+      )
+    assertEquals("فرستنده ناشناس (خارج از مخاطبین)", unknownFa)
+  }
 }

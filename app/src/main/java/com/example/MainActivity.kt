@@ -26,6 +26,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.BrightnessAuto
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Settings
@@ -75,6 +78,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.data.preferences.AppLanguage
+import com.example.data.preferences.ThemeMode
 import com.example.sms.DefaultSmsHelper
 import com.example.ui.MessagesViewModel
 import com.example.ui.components.NewConversationSheet
@@ -163,6 +167,7 @@ private fun MessagesAppRoot(
   val spamCount by viewModel.spamCount.collectAsStateWithLifecycle()
   val unreadCount by viewModel.unreadInboxCount.collectAsStateWithLifecycle()
   val activeRuleCount by viewModel.activeRuleCount.collectAsStateWithLifecycle()
+  val spamStats by viewModel.spamStats.collectAsStateWithLifecycle()
   val pendingRetroactive by viewModel.pendingRetroactiveMatch.collectAsStateWithLifecycle()
   val analysisReport by viewModel.analysisReport.collectAsStateWithLifecycle()
   val deviceContacts by viewModel.deviceContacts.collectAsStateWithLifecycle()
@@ -237,12 +242,18 @@ private fun MessagesAppRoot(
         ) {
           Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-              Image(
-                painter = painterResource(id = R.drawable.ic_sk_lion_sun),
-                contentDescription = s.brandCrestDescription,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)),
-              )
+              Surface(
+                color = Color.White,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.size(48.dp),
+              ) {
+                Image(
+                  painter = painterResource(id = R.drawable.ic_sk_lion_sun),
+                  contentDescription = s.brandCrestDescription,
+                  contentScale = ContentScale.Fit,
+                  modifier = Modifier.fillMaxSize().padding(3.dp),
+                )
+              }
               Spacer(modifier = Modifier.width(12.dp))
               Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -285,6 +296,38 @@ private fun MessagesAppRoot(
                   ),
                 modifier = Modifier.testTag("drawer_lang_fa"),
               )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+              val themeOptions =
+                listOf(
+                  Triple(ThemeMode.SYSTEM, s.themeShortSystem, Icons.Default.BrightnessAuto),
+                  Triple(ThemeMode.LIGHT, s.themeShortLight, Icons.Default.LightMode),
+                  Triple(ThemeMode.DARK, s.themeShortDark, Icons.Default.DarkMode),
+                )
+              themeOptions.forEach { (mode, label, icon) ->
+                FilterChip(
+                  selected = settings.themeMode == mode,
+                  onClick = { viewModel.updateThemeMode(mode) },
+                  leadingIcon = {
+                    Icon(
+                      imageVector = icon,
+                      contentDescription = null,
+                      modifier = Modifier.size(16.dp),
+                    )
+                  },
+                  label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                  colors =
+                    FilterChipDefaults.filterChipColors(
+                      selectedContainerColor = Color.White,
+                      selectedLabelColor = Color(0xFF132B4F),
+                      selectedLeadingIconColor = Color(0xFF132B4F),
+                      containerColor = Color.White.copy(alpha = 0.12f),
+                      labelColor = Color.White,
+                      iconColor = Color.White,
+                    ),
+                  modifier = Modifier.testTag("drawer_theme_${mode.name.lowercase()}"),
+                )
+              }
             }
           }
         }
@@ -412,6 +455,7 @@ private fun MessagesAppRoot(
                     onStartNewChat = { showNewChatSheet = true },
                     onOpenSimulator = { showSimulatorSheet = true },
                     onOpenSpamFolder = { navController.navigate(AppRoutes.SPAM) },
+                    onOpenBlockingRules = { navController.navigate(AppRoutes.RULES) },
                     onOpenArchived = { navController.navigate(AppRoutes.ARCHIVED) },
                     onOpenSettings = {
                       navController.navigate(AppRoutes.settings(SettingsSection.ROOT))
@@ -480,6 +524,7 @@ private fun MessagesAppRoot(
                     },
                     onTextScaleChanged = viewModel::setMessageTextScale,
                     onShowMessage = viewModel::showMessage,
+                    rules = rules,
                   )
                 }
               }
@@ -500,6 +545,7 @@ private fun MessagesAppRoot(
                 onStartNewChat = { showNewChatSheet = true },
                 onOpenSimulator = { showSimulatorSheet = true },
                 onOpenSpamFolder = { navController.navigate(AppRoutes.SPAM) },
+                onOpenBlockingRules = { navController.navigate(AppRoutes.RULES) },
                 onOpenArchived = { navController.navigate(AppRoutes.ARCHIVED) },
                 onOpenSettings = {
                   navController.navigate(AppRoutes.settings(SettingsSection.ROOT))
@@ -544,6 +590,7 @@ private fun MessagesAppRoot(
               onStartNewChat = { showNewChatSheet = true },
               onOpenSimulator = { showSimulatorSheet = true },
               onOpenSpamFolder = { navController.navigate(AppRoutes.SPAM) },
+              onOpenBlockingRules = { navController.navigate(AppRoutes.RULES) },
               onOpenArchived = {},
               onOpenSettings = {
                 navController.navigate(AppRoutes.settings(SettingsSection.ROOT))
@@ -570,6 +617,8 @@ private fun MessagesAppRoot(
           composable(AppRoutes.SPAM) {
             SpamAndBlockedScreen(
               spamConversations = spamConversations,
+              rules = rules,
+              spamStats = spamStats,
               activeFilter = spamFilter,
               activeRuleCount = activeRuleCount,
               autoPurgeDays = settings.autoPurgeSpamDays,
@@ -597,6 +646,7 @@ private fun MessagesAppRoot(
             BlockingRulesScreen(
               rules = rules,
               whitelist = whitelist,
+              spamStats = spamStats,
               spamProtectionEnabled = settings.spamProtectionEnabled,
               onEnableSpamProtection = { viewModel.setSpamProtectionEnabled(true) },
               onBack = { navController.popBackStack() },
@@ -641,6 +691,7 @@ private fun MessagesAppRoot(
               onDelete = { viewModel.deleteConversation(conversationId) },
               onTextScaleChanged = viewModel::setMessageTextScale,
               onShowMessage = viewModel::showMessage,
+              rules = rules,
             )
           }
 

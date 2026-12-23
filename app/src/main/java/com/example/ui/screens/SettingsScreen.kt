@@ -25,11 +25,14 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoDelete
 import androidx.compose.material.icons.filled.Brightness6
+import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.BubbleChart
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Public
@@ -199,8 +202,14 @@ fun SettingsScreen(
             onClick = { onNavigateSection(SettingsSection.NOTIFICATIONS) },
             testTag = "settings_notifications_row",
           )
+          val themeIcon =
+            when (settings.themeMode) {
+              ThemeMode.SYSTEM -> Icons.Default.BrightnessAuto
+              ThemeMode.LIGHT -> Icons.Default.LightMode
+              ThemeMode.DARK -> Icons.Default.DarkMode
+            }
           SettingsActionRow(
-            icon = Icons.Default.Brightness6,
+            icon = themeIcon,
             title = s.chooseThemeTitle,
             subtitle = settings.themeMode.localizedLabel(s.isFarsi),
             onClick = { showThemeDialog = true },
@@ -497,6 +506,13 @@ fun SettingsScreen(
       options = ThemeMode.entries,
       selected = settings.themeMode,
       labelOf = { it.localizedLabel(s.isFarsi) },
+      iconOf = { mode ->
+        when (mode) {
+          ThemeMode.SYSTEM -> Icons.Default.BrightnessAuto
+          ThemeMode.LIGHT -> Icons.Default.LightMode
+          ThemeMode.DARK -> Icons.Default.DarkMode
+        }
+      },
       cancelLabel = s.cancel,
       onSelect = {
         viewModel.updateThemeMode(it)
@@ -764,6 +780,7 @@ private fun <T> RadioOptionDialog(
   cancelLabel: String,
   onSelect: (T) -> Unit,
   onDismiss: () -> Unit,
+  iconOf: ((T) -> ImageVector)? = null,
 ) {
   AlertDialog(
     onDismissRequest = onDismiss,
@@ -779,6 +796,14 @@ private fun <T> RadioOptionDialog(
             verticalAlignment = Alignment.CenterVertically,
           ) {
             RadioButton(selected = option == selected, onClick = { onSelect(option) })
+            if (iconOf != null) {
+              Spacer(modifier = Modifier.width(6.dp))
+              Icon(
+                imageVector = iconOf(option),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
             Spacer(modifier = Modifier.width(8.dp))
             Text(text = labelOf(option), style = MaterialTheme.typography.bodyMedium)
           }

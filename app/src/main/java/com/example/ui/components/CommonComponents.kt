@@ -55,6 +55,7 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
@@ -75,6 +76,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.data.SpamStats
 import com.example.data.local.ConversationEntity
 import com.example.data.local.ConversationFolder
 import com.example.data.preferences.SwipeAction
@@ -87,6 +89,8 @@ import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.i18n.localizedLabel
 import com.example.ui.theme.AvatarColors
 import com.example.ui.theme.MonoFontFamily
+import com.example.ui.theme.OnSpamBadgeRed
+import com.example.ui.theme.SpamBadgeRed
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -172,6 +176,7 @@ fun ConversationListItem(
   onLongClick: () -> Unit,
   onSwipe: (SwipeAction) -> Unit,
   modifier: Modifier = Modifier,
+  spamReasonOverride: String? = null,
 ) {
   val s = LocalAppStrings.current
   val isSpam = conversation.folder == ConversationFolder.SPAM
@@ -304,16 +309,19 @@ fun ConversationListItem(
             )
           }
         }
-        if (isSpam && !conversation.matchedRuleSummary.isNullOrBlank()) {
+        val resolvedReason = spamReasonOverride ?: conversation.matchedRuleSummary
+        if (isSpam && !resolvedReason.isNullOrBlank()) {
           Spacer(modifier = Modifier.height(6.dp))
           Surface(
-            color = MaterialTheme.colorScheme.errorContainer,
-            shape = RoundedCornerShape(8.dp),
+            color = SpamBadgeRed,
+            shape = RoundedCornerShape(6.dp),
+            modifier = Modifier.testTag("spam_reason_badge"),
           ) {
             Text(
-              text = conversation.matchedRuleSummary,
+              text = resolvedReason,
               style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onErrorContainer,
+              fontWeight = FontWeight.Medium,
+              color = OnSpamBadgeRed,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
               modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -733,5 +741,73 @@ fun formatRelativeTimestamp(timestamp: Long, s: AppStrings? = null): String {
     diff < 86_400_000L -> SimpleDateFormat("h:mm a", locale).format(Date(timestamp))
     diff < 604_800_000L -> SimpleDateFormat("EEE", locale).format(Date(timestamp))
     else -> SimpleDateFormat("MMM d", locale).format(Date(timestamp))
+  }
+}
+
+@Composable
+fun SpamStatsSummaryCard(
+  stats: SpamStats,
+  modifier: Modifier = Modifier,
+) {
+  val s = LocalAppStrings.current
+  Surface(
+    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    shape = RoundedCornerShape(14.dp),
+    modifier = modifier.fillMaxWidth().testTag("spam_stats_card"),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Surface(
+        color = SpamBadgeRed,
+        shape = CircleShape,
+        modifier = Modifier.size(34.dp),
+      ) {
+        Box(contentAlignment = Alignment.Center) {
+          Icon(
+            imageVector = Icons.Default.Shield,
+            contentDescription = null,
+            tint = OnSpamBadgeRed,
+            modifier = Modifier.size(18.dp),
+          )
+        }
+      }
+      Spacer(modifier = Modifier.width(12.dp))
+      Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+          text = stats.blockedToday.toString(),
+          style = MaterialTheme.typography.titleLarge,
+          fontWeight = FontWeight.Bold,
+          color = SpamBadgeRed,
+        )
+        Text(
+          text = s.blockedTodayLabel,
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+      VerticalDivider(
+        modifier = Modifier.height(34.dp),
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+      )
+      Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+          text = stats.blockedAllTime.toString(),
+          style = MaterialTheme.typography.titleLarge,
+          fontWeight = FontWeight.Bold,
+          color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+          text = s.blockedAllTimeLabel,
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+    }
   }
 }

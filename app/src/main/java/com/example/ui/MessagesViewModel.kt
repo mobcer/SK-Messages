@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.IncomingDeliveryOutcome
 import com.example.data.MessagesRepository
+import com.example.data.SpamStats
 import com.example.data.local.AppDatabase
 import com.example.data.local.BlockingRuleEntity
 import com.example.data.local.ConversationEntity
@@ -185,8 +186,16 @@ class MessagesViewModel(application: Application) : AndroidViewModel(application
       .observeActiveRuleCount()
       .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
+  val spamStats: StateFlow<SpamStats> =
+    repository
+      .observeSpamStats()
+      .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SpamStats())
+
   init {
-    viewModelScope.launch { repository.purgeExpiredSpam() }
+    viewModelScope.launch {
+      repository.deduplicateExistingMessages()
+      repository.purgeExpiredSpam()
+    }
   }
 
   fun observeConversation(id: Long): Flow<ConversationEntity?> =

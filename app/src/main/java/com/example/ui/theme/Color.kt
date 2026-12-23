@@ -31,6 +31,10 @@ val OnSpamErrorLight = Color(0xFFFFFFFF)
 val SpamContainerLight = Color(0xFFFCE8E6)
 val OnSpamContainerLight = Color(0xFF410E0B)
 
+// High-contrast red badge for spam reason tags in both light & dark themes
+val SpamBadgeRed = Color(0xFFD32F2F)
+val OnSpamBadgeRed = Color(0xFFFFFFFF)
+
 // Dark Theme Palette
 val CobaltPrimaryDark = Color(0xFFA8C7FA)
 val OnCobaltDark = Color(0xFF062E6F)

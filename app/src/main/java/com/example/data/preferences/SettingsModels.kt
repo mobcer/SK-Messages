@@ -76,4 +76,8 @@ data class AppSettingsState(
   val deliveryReports: Boolean = false,
   // Banner dismissal
   val defaultSmsBannerDismissed: Boolean = false,
+  // Persistent spam counters (survive emptying spam folder)
+  val blockedTodayCount: Int = 0,
+  val blockedTodayEpochDay: Long = 0L,
+  val blockedAllTimeCount: Int = 0,
 )

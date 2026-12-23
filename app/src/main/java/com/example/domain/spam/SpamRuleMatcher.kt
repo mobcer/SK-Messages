@@ -143,8 +143,151 @@ object SpamRuleMatcher {
             if (rule.pattern.trim() == "*") "Contains web link" else "Link ${rule.pattern}"
         }
       }
-    return if (rule.label.isNotBlank()) "${rule.label} ($base)" else base
+    return if (rule.label.isNotBlank()) "${localizeSampleLabel(rule.label, isFarsi)} ($base)" else base
   }
+
+  fun resolveLocalizedReason(
+    matchedRuleId: Long?,
+    matchedRuleType: RuleType?,
+    storedSummary: String?,
+    rules: List<BlockingRuleEntity>,
+    isFarsi: Boolean,
+  ): String? {
+    // 1. Live lookup against the active rule ensures switching EN <-> FA always updates instantly
+    if (matchedRuleId != null) {
+      val rule = rules.firstOrNull { it.id == matchedRuleId }
+      if (rule != null) {
+        return formatReason(rule, isFarsi)
+      }
+    }
+
+    val raw = storedSummary?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+
+    // 2. Translate legacy/stored manual block reasons
+    if (raw.startsWith("Manually blocked (") && raw.endsWith(")")) {
+      val addr = raw.removePrefix("Manually blocked (").removeSuffix(")")
+      return if (isFarsi) "انتقال دستی به هرزنامه ($addr)" else "Manually moved to spam ($addr)"
+    }
+    if (raw.startsWith("مسدودشده به‌صورت دستی (") && raw.endsWith(")")) {
+      val addr = raw.removePrefix("مسدودشده به‌صورت دستی (").removeSuffix(")")
+      return if (isFarsi) "انتقال دستی به هرزنامه ($addr)" else "Manually moved to spam ($addr)"
+    }
+    if (raw.startsWith("Manually moved to spam (") && raw.endsWith(")")) {
+      val addr = raw.removePrefix("Manually moved to spam (").removeSuffix(")")
+      return if (isFarsi) "انتقال دستی به هرزنامه ($addr)" else raw
+    }
+    if (raw.startsWith("انتقال دستی به هرزنامه (") && raw.endsWith(")")) {
+      val addr = raw.removePrefix("انتقال دستی به هرزنامه (").removeSuffix(")")
+      return if (isFarsi) raw else "Manually moved to spam ($addr)"
+    }
+
+    // 3. Translate unknown-sender block reason
+    if (
+      raw.contains("unknown sender", ignoreCase = true) || raw.contains("فرستنده ناشناس")
+    ) {
+      return if (isFarsi) "فرستنده ناشناس (خارج از مخاطبین)"
+      else "Unknown sender (not in contacts)"
+    }
+
+    // 4. Parse "Label (Base)" or standalone English/Farsi base phrases
+    val parenOpen = raw.lastIndexOf('(')
+    val parenClose = raw.lastIndexOf(')')
+    if (parenOpen > 0 && parenClose == raw.lastIndex) {
+      val label = raw.substring(0, parenOpen).trim()
+      val base = raw.substring(parenOpen + 1, parenClose).trim()
+      val localizedLabel = localizeSampleLabel(label, isFarsi)
+      val localizedBase = translateReasonClause(base, isFarsi)
+      return "$localizedLabel ($localizedBase)"
+    }
+
+    val translated = translateReasonClause(raw, isFarsi)
+    if (translated != raw) return translated
+
+    // 5. Fallback to rule type label in active language if the rule was later deleted
+    if (matchedRuleType != null && isFarsi && raw.none { it in '\u0600'..'\u06FF' }) {
+      val tag =
+        when (matchedRuleType) {
+          RuleType.ALLOW_EXCEPTION -> "مجاز"
+          RuleType.COUNTRY_CODE -> "کد کشور"
+          RuleType.PREFIX -> "پیشوند"
+          RuleType.SUFFIX -> "پسوند"
+          RuleType.SERIES_CONTAINS -> "سری ارقام"
+          RuleType.NUMBER_RANGE -> "بازه شماره"
+          RuleType.EXACT -> "شماره دقیق"
+          RuleType.KEYWORD -> "کلیدواژه"
+          RuleType.LINK_DOMAIN -> "لینک"
+        }
+      return "$tag: $raw"
+    }
+
+    return raw
+  }
+
+  private fun localizeSampleLabel(label: String, isFarsi: Boolean): String =
+    when (label) {
+      "Toll-free telemarketers",
+      "تبلیغات شماره‌های رایگان" ->
+        if (isFarsi) "تبلیغات شماره‌های رایگان" else "Toll-free telemarketers"
+      "UK scam wave",
+      "موج هرزنامه بریتانیا" ->
+        if (isFarsi) "موج هرزنامه بریتانیا" else "UK scam wave"
+      "Promo 0000 endings",
+      "تبلیغات با پایان 0000" ->
+        if (isFarsi) "تبلیغات با پایان 0000" else "Promo 0000 endings"
+      "Robo-dialer series",
+      "سری تماس‌گیرهای خودکار" ->
+        if (isFarsi) "سری تماس‌گیرهای خودکار" else "Robo-dialer series"
+      "Blocked number",
+      "شماره مسدودشده" -> if (isFarsi) "شماره مسدودشده" else "Blocked number"
+      else -> label
+    }
+
+  private fun translateReasonClause(clause: String, isFarsi: Boolean): String =
+    when {
+      clause.startsWith("Country ") ->
+        if (isFarsi) "کشور ${clause.removePrefix("Country ")}" else clause
+      clause.startsWith("کشور ") ->
+        if (isFarsi) clause else "Country ${clause.removePrefix("کشور ")}"
+      clause.startsWith("Prefix ") ->
+        if (isFarsi) "پیشوند ${clause.removePrefix("Prefix ")}" else clause
+      clause.startsWith("پیشوند ") ->
+        if (isFarsi) clause else "Prefix ${clause.removePrefix("پیشوند ")}"
+      clause.startsWith("Suffix ") ->
+        if (isFarsi) "پسوند ${clause.removePrefix("Suffix ")}" else clause
+      clause.startsWith("پسوند ") ->
+        if (isFarsi) clause else "Suffix ${clause.removePrefix("پسوند ")}"
+      clause.startsWith("Series ") ->
+        if (isFarsi) "سری ارقام ${clause.removePrefix("Series ")}" else clause
+      clause.startsWith("سری ارقام ") ->
+        if (isFarsi) clause else "Series ${clause.removePrefix("سری ارقام ")}"
+      clause.startsWith("Range ") ->
+        if (isFarsi) "بازه ${clause.removePrefix("Range ")}" else clause
+      clause.startsWith("بازه ") ->
+        if (isFarsi) clause else "Range ${clause.removePrefix("بازه ")}"
+      clause.startsWith("Blocked ") ->
+        if (isFarsi) "مسدود ${clause.removePrefix("Blocked ")}" else clause
+      clause.startsWith("مسدود ") ->
+        if (isFarsi) clause else "Blocked ${clause.removePrefix("مسدود ")}"
+      clause.startsWith("Keyword ") -> {
+        val kw = clause.removePrefix("Keyword ").trim().trim('"', '«', '»')
+        if (isFarsi) "کلیدواژه «$kw»" else "Keyword \"$kw\""
+      }
+      clause.startsWith("کلیدواژه ") -> {
+        val kw = clause.removePrefix("کلیدواژه ").trim().trim('"', '«', '»')
+        if (isFarsi) "کلیدواژه «$kw»" else "Keyword \"$kw\""
+      }
+      clause == "Contains web link" -> if (isFarsi) "دارای لینک وب" else clause
+      clause == "دارای لینک وب" -> if (isFarsi) clause else "Contains web link"
+      clause.startsWith("Link ") ->
+        if (isFarsi) "لینک ${clause.removePrefix("Link ")}" else clause
+      clause.startsWith("لینک ") ->
+        if (isFarsi) clause else "Link ${clause.removePrefix("لینک ")}"
+      clause.startsWith("Allowed: ") ->
+        if (isFarsi) "مجاز: ${clause.removePrefix("Allowed: ")}" else clause
+      clause.startsWith("مجاز: ") ->
+        if (isFarsi) clause else "Allowed: ${clause.removePrefix("مجاز: ")}"
+      else -> clause
+    }
 
   private fun matchesAllowException(
     phone: NormalizedPhone,

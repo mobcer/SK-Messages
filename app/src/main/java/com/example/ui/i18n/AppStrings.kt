@@ -29,6 +29,12 @@ interface AppStrings {
   val brandCrestDescription: String
   val languageShortToggleEn: String
   val languageShortToggleFa: String
+  val themeShortSystem: String
+  val themeShortLight: String
+  val themeShortDark: String
+  val blockedTodayLabel: String
+  val blockedAllTimeLabel: String
+  val spamStatsSubtitle: String
 
   // Navigation & Drawer
   val navMessages: String

@@ -9,6 +9,12 @@ object FarsiStrings : AppStrings {
   override val brandCrestDescription = "نشان شیر و خورشید پیامک SK"
   override val languageShortToggleEn = "EN"
   override val languageShortToggleFa = "فا"
+  override val themeShortSystem = "سیستم"
+  override val themeShortLight = "روشن"
+  override val themeShortDark = "تیره"
+  override val blockedTodayLabel = "امروز"
+  override val blockedAllTimeLabel = "کل زمان‌ها"
+  override val spamStatsSubtitle = "انتقال بی‌صدا به هرزنامه بدون هیچ اعلانی"
 
   override val navMessages = "پیام‌ها"
   override val navArchived = "بایگانی‌شده"
@@ -35,7 +41,7 @@ object FarsiStrings : AppStrings {
   override val mute = "بی‌صدا کردن"
   override val archive = "بایگانی"
   override val unarchive = "خروج از بایگانی"
-  override val blockAndReportSpam = "مسدود کردن و گزارش هرزنامه"
+  override val blockAndReportSpam = "انتقال به هرزنامه (بدون اعلان)"
   override val filterAll = "همه"
   override val filterUnread = "خوانده‌نشده"
   override val spamChipLabel: (Int) -> String = { "$it هرزنامه" }
@@ -44,7 +50,7 @@ object FarsiStrings : AppStrings {
   override val startChat = "شروع گفتگو"
   override val defaultSmsBannerTitle = "تنظیم به‌عنوان برنامه پیش‌فرض پیامک"
   override val defaultSmsBannerBody =
-    "ارسال و دریافت کامل پیامک/MMS و مسدودسازی خودکار هرزنامه را فعال کنید، یا در هر زمان با شبیه‌ساز قوانین را آزمایش کنید."
+    "ارسال و دریافت کامل پیامک/MMS را فعال کنید تا پیام‌های هرزنامه بی‌صدا و بدون اعلان به پوشه هرزنامه منتقل شوند."
   override val setAsDefault = "تنظیم به‌عنوان پیش‌فرض"
   override val notNow = "الان نه"
   override val emptyArchivedTitle = "هیچ گفتگوی بایگانی‌شده‌ای نیست"

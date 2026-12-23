@@ -7,8 +7,10 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import java.util.Calendar
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -50,6 +52,9 @@ class AppSettingsRepository(private val context: Context) {
     val DELIVERY_REPORTS = booleanPreferencesKey("delivery_reports")
 
     val DEFAULT_BANNER_DISMISSED = booleanPreferencesKey("default_banner_dismissed")
+    val BLOCKED_TODAY_COUNT = intPreferencesKey("blocked_today_count")
+    val BLOCKED_TODAY_EPOCH_DAY = longPreferencesKey("blocked_today_epoch_day")
+    val BLOCKED_ALL_TIME_COUNT = intPreferencesKey("blocked_all_time_count")
   }
 
   val settingsFlow: Flow<AppSettingsState> =
@@ -86,6 +91,9 @@ class AppSettingsRepository(private val context: Context) {
         useSimpleCharacters = prefs[Keys.SIMPLE_CHARS] ?: false,
         deliveryReports = prefs[Keys.DELIVERY_REPORTS] ?: false,
         defaultSmsBannerDismissed = prefs[Keys.DEFAULT_BANNER_DISMISSED] ?: false,
+        blockedTodayCount = prefs[Keys.BLOCKED_TODAY_COUNT] ?: 0,
+        blockedTodayEpochDay = prefs[Keys.BLOCKED_TODAY_EPOCH_DAY] ?: 0L,
+        blockedAllTimeCount = prefs[Keys.BLOCKED_ALL_TIME_COUNT] ?: 0,
       )
     }
 
@@ -177,6 +185,18 @@ class AppSettingsRepository(private val context: Context) {
     it[Keys.DEFAULT_BANNER_DISMISSED] = dismissed
   }
 
+  suspend fun recordSpamFiltered(count: Int = 1) {
+    if (count <= 0) return
+    val todayKey = currentLocalDayKey()
+    edit { prefs ->
+      val savedDay = prefs[Keys.BLOCKED_TODAY_EPOCH_DAY] ?: 0L
+      val currentToday = if (savedDay == todayKey) (prefs[Keys.BLOCKED_TODAY_COUNT] ?: 0) else 0
+      prefs[Keys.BLOCKED_TODAY_EPOCH_DAY] = todayKey
+      prefs[Keys.BLOCKED_TODAY_COUNT] = currentToday + count
+      prefs[Keys.BLOCKED_ALL_TIME_COUNT] = (prefs[Keys.BLOCKED_ALL_TIME_COUNT] ?: 0) + count
+    }
+  }
+
   private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
     context.settingsDataStore.edit(block)
   }
@@ -184,5 +204,23 @@ class AppSettingsRepository(private val context: Context) {
   private inline fun <reified T : Enum<T>> enumOrDefault(raw: String?, default: T): T {
     if (raw == null) return default
     return enumValues<T>().firstOrNull { it.name == raw } ?: default
+  }
+
+  companion object {
+    fun currentLocalDayKey(): Long {
+      val cal = Calendar.getInstance()
+      return cal.get(Calendar.YEAR) * 1000L + cal.get(Calendar.DAY_OF_YEAR)
+    }
+
+    fun startOfTodayMillis(): Long {
+      return Calendar.getInstance()
+        .apply {
+          set(Calendar.HOUR_OF_DAY, 0)
+          set(Calendar.MINUTE, 0)
+          set(Calendar.SECOND, 0)
+          set(Calendar.MILLISECOND, 0)
+        }
+        .timeInMillis
+    }
   }
 }

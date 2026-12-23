@@ -9,6 +9,12 @@ object EnglishStrings : AppStrings {
   override val brandCrestDescription = "SK Messages Lion and Sun crest"
   override val languageShortToggleEn = "EN"
   override val languageShortToggleFa = "فا"
+  override val themeShortSystem = "System"
+  override val themeShortLight = "Light"
+  override val themeShortDark = "Dark"
+  override val blockedTodayLabel = "Moved today"
+  override val blockedAllTimeLabel = "All time"
+  override val spamStatsSubtitle = "Silently moved to Spam with no notifications"
 
   override val navMessages = "Messages"
   override val navArchived = "Archived"
@@ -35,7 +41,7 @@ object EnglishStrings : AppStrings {
   override val mute = "Mute"
   override val archive = "Archive"
   override val unarchive = "Unarchive"
-  override val blockAndReportSpam = "Block & report spam"
+  override val blockAndReportSpam = "Move to Spam (no alerts)"
   override val filterAll = "All"
   override val filterUnread = "Unread"
   override val spamChipLabel: (Int) -> String = { "$it spam" }
@@ -44,7 +50,7 @@ object EnglishStrings : AppStrings {
   override val startChat = "Start chat"
   override val defaultSmsBannerTitle = "Use as your default SMS app"
   override val defaultSmsBannerBody =
-    "Enable full SMS/MMS delivery and automatic carrier spam blocking, or test rules anytime with the simulator."
+    "Enable full SMS/MMS delivery and silently move matching spam to Spam with no alerts."
   override val setAsDefault = "Set as default"
   override val notNow = "Not now"
   override val emptyArchivedTitle = "No archived conversations"

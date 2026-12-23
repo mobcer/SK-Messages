@@ -58,5 +58,7 @@ jobs:
           name: SK Messages (Latest Build)
           body: Direct APK download for SK Messages built from the latest commit.
           files: SK-Messages.apk
+          make_latest: true
+          fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

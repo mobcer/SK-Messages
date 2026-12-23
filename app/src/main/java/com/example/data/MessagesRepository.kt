@@ -23,13 +23,22 @@ import com.example.ui.i18n.resolveIsFarsi
 import java.text.Normalizer
 import kotlin.math.abs
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class IncomingDeliveryOutcome(
   val conversationId: Long,
+  val messageId: Long = 0L,
   val filteredAsSpam: Boolean,
   val reasonSummary: String?,
   val senderDisplay: String,
+)
+
+data class SpamStats(
+  val blockedToday: Int = 0,
+  val blockedAllTime: Int = 0,
 )
 
 data class RuleImportResult(
@@ -48,6 +57,7 @@ class MessagesRepository(
   private val messageDao = db.messageDao()
   private val ruleDao = db.blockingRuleDao()
   private val whitelistDao = db.whitelistDao()
+  private val syncMutex = Mutex()
 
   fun observeInbox(): Flow<List<ConversationEntity>> =
     conversationDao.observeByFolder(ConversationFolder.INBOX)
@@ -73,6 +83,27 @@ class MessagesRepository(
 
   fun observeWhitelist(): Flow<List<WhitelistedSenderEntity>> = whitelistDao.observeAll()
 
+  fun observeSpamStats(): Flow<SpamStats> {
+    val startOfDay = AppSettingsRepository.startOfTodayMillis()
+    val todayKey = AppSettingsRepository.currentLocalDayKey()
+    return combine(
+      messageDao.observeSpamMessageCountSince(startOfDay),
+      messageDao.observeTotalSpamMessageCount(),
+      settingsRepository.settingsFlow,
+    ) { dbToday, dbTotal, settings ->
+      val persistedToday =
+        if (settings.blockedTodayEpochDay == todayKey) settings.blockedTodayCount else 0
+      SpamStats(
+        blockedToday = maxOf(dbToday, persistedToday),
+        blockedAllTime = maxOf(dbTotal, settings.blockedAllTimeCount),
+      )
+    }
+  }
+
+  suspend fun attachSystemSmsId(messageId: Long, systemSmsId: Long) {
+    messageDao.updateSystemSmsId(messageId, systemSmsId)
+  }
+
   suspend fun processIncomingMessage(
     rawAddress: String,
     body: String,
@@ -86,6 +117,7 @@ class MessagesRepository(
         conversationDao.getByNormalizedAddress(PhoneNumberNormalizer.normalize(rawAddress).e164)
       return IncomingDeliveryOutcome(
         conversationId = existing?.id ?: 0L,
+        messageId = 0L,
         filteredAsSpam = existing?.folder == ConversationFolder.SPAM,
         reasonSummary = existing?.matchedRuleSummary,
         senderDisplay = existing?.contactName ?: rawAddress,
@@ -94,6 +126,32 @@ class MessagesRepository(
 
     val settings = settingsRepository.settingsFlow.first()
     val normalized = PhoneNumberNormalizer.normalize(rawAddress, settings.currentCountryCode)
+    val existing = conversationDao.getByNormalizedAddress(normalized.e164)
+
+    // Deduplicate against already-stored identical incoming message within a 15-second window
+    if (existing != null) {
+      val duplicate =
+        messageDao.findDuplicate(
+          conversationId = existing.id,
+          direction = MessageDirection.INCOMING,
+          body = body,
+          minTimestamp = timestamp - DUPLICATE_WINDOW_MS,
+          maxTimestamp = timestamp + DUPLICATE_WINDOW_MS,
+        )
+      if (duplicate != null) {
+        if (systemSmsId != null && duplicate.systemSmsId == null) {
+          messageDao.updateSystemSmsId(duplicate.id, systemSmsId)
+        }
+        return IncomingDeliveryOutcome(
+          conversationId = existing.id,
+          messageId = duplicate.id,
+          filteredAsSpam = duplicate.isSpamFiltered || existing.folder == ConversationFolder.SPAM,
+          reasonSummary = duplicate.matchedRuleSummary ?: existing.matchedRuleSummary,
+          senderDisplay = existing.contactName ?: PhoneNumberNormalizer.formatForDisplay(rawAddress),
+        )
+      }
+    }
+
     val rules = ruleDao.getAllRulesOnce()
     val whitelist = whitelistDao.getAllNormalizedOnce().toSet()
     val contactName =
@@ -122,7 +180,6 @@ class MessagesRepository(
         isFarsi = isFarsi,
       )
 
-    val existing = conversationDao.getByNormalizedAddress(normalized.e164)
     val isSpam = matchResult.isMatched || existing?.isBlocked == true
     val finalReason = matchResult.reasonSummary ?: existing?.matchedRuleSummary
 
@@ -173,20 +230,25 @@ class MessagesRepository(
         existing.id
       }
 
-    messageDao.insert(
-      MessageEntity(
-        conversationId = conversationId,
-        address = rawAddress.trim(),
-        body = body,
-        timestamp = timestamp,
-        direction = MessageDirection.INCOMING,
-        status = MessageStatus.RECEIVED,
-        isRead = isSpam && settings.silentSpamFiltering,
-        isSpamFiltered = isSpam,
-        matchedRuleSummary = finalReason,
-        systemSmsId = systemSmsId,
+    val insertedMessageId =
+      messageDao.insert(
+        MessageEntity(
+          conversationId = conversationId,
+          address = rawAddress.trim(),
+          body = body,
+          timestamp = timestamp,
+          direction = MessageDirection.INCOMING,
+          status = MessageStatus.RECEIVED,
+          isRead = isSpam && settings.silentSpamFiltering,
+          isSpamFiltered = isSpam,
+          matchedRuleSummary = finalReason,
+          systemSmsId = systemSmsId,
+        )
       )
-    )
+
+    if (isSpam) {
+      settingsRepository.recordSpamFiltered(1)
+    }
 
     if (matchResult.matchedRule != null) {
       ruleDao.incrementMatchCount(matchResult.matchedRule.id)
@@ -208,6 +270,7 @@ class MessagesRepository(
 
     return IncomingDeliveryOutcome(
       conversationId = conversationId,
+      messageId = insertedMessageId,
       filteredAsSpam = isSpam,
       reasonSummary = finalReason,
       senderDisplay = contactName ?: PhoneNumberNormalizer.formatForDisplay(rawAddress),
@@ -241,7 +304,8 @@ class MessagesRepository(
     val processedBody =
       if (settings.useSimpleCharacters) stripDiacritics(rawBody) else rawBody
     val now = System.currentTimeMillis()
-    val sentViaSystem = DefaultSmsHelper.sendRealSms(context, conversation.address, processedBody)
+    val sendOutcome =
+      DefaultSmsHelper.sendRealSms(context, conversation.address, processedBody, now)
 
     messageDao.insert(
       MessageEntity(
@@ -251,10 +315,11 @@ class MessagesRepository(
         timestamp = now,
         direction = MessageDirection.OUTGOING,
         status =
-          if (sentViaSystem && settings.deliveryReports) MessageStatus.DELIVERED
+          if (sendOutcome.sent && settings.deliveryReports) MessageStatus.DELIVERED
           else MessageStatus.SENT,
         isRead = true,
         isSpamFiltered = false,
+        systemSmsId = sendOutcome.systemSmsId,
       )
     )
 
@@ -357,6 +422,10 @@ class MessagesRepository(
         if (isFarsi) "مسدودشده به‌صورت دستی (${conv.address})"
         else "Manually blocked (${conv.address})",
     )
+    if (conv.folder != ConversationFolder.SPAM) {
+      val msgCount = messageDao.countMessagesForConversation(conversationId).coerceAtLeast(1)
+      settingsRepository.recordSpamFiltered(msgCount)
+    }
   }
 
   suspend fun markNotSpam(conversationId: Long) {
@@ -456,6 +525,7 @@ class MessagesRepository(
   ) {
     val isFarsi = resolveIsFarsi(settingsRepository.settingsFlow.first().appLanguage)
     val reason = SpamRuleMatcher.formatReason(rule, isFarsi)
+    var movedMessages = 0
     conversations.forEach { conv ->
       conversationDao.moveFolder(
         id = conv.id,
@@ -466,6 +536,10 @@ class MessagesRepository(
         reason = reason,
       )
       ruleDao.incrementMatchCount(rule.id)
+      movedMessages += messageDao.countMessagesForConversation(conv.id).coerceAtLeast(1)
+    }
+    if (movedMessages > 0) {
+      settingsRepository.recordSpamFiltered(movedMessages)
     }
   }
 
@@ -546,45 +620,100 @@ class MessagesRepository(
 
   fun listDeviceContacts(): List<DeviceContact> = DefaultSmsHelper.listDeviceContacts(context)
 
-  suspend fun syncDeviceSmsInbox(): Int {
-    val deviceRecords = DefaultSmsHelper.readDeviceSmsMessages(context)
-    if (deviceRecords.isEmpty()) return 0
-    var imported = 0
-    for (record in deviceRecords.sortedBy { it.timestamp }) {
-      if (messageDao.getBySystemSmsId(record.systemId) != null) continue
-      if (record.isIncoming) {
-        processIncomingMessage(
-          rawAddress = record.address,
-          body = record.body,
-          timestamp = record.timestamp,
-          isSimulated = true,
-          systemSmsId = record.systemId,
-        )
-      } else {
-        val convId = startOrGetConversation(record.address)
-        val conv = conversationDao.getByIdOnce(convId)
-        messageDao.insert(
-          MessageEntity(
-            conversationId = convId,
-            address = record.address,
+  suspend fun syncDeviceSmsInbox(): Int =
+    syncMutex.withLock {
+      val deviceRecords = DefaultSmsHelper.readDeviceSmsMessages(context)
+      if (deviceRecords.isEmpty()) return@withLock 0
+      val settings = settingsRepository.settingsFlow.first()
+      val youPrefix = if (resolveIsFarsi(settings.appLanguage)) "شما: " else "You: "
+      var imported = 0
+      for (record in deviceRecords.sortedBy { it.timestamp }) {
+        if (messageDao.getBySystemSmsId(record.systemId) != null) continue
+        if (record.isIncoming) {
+          val beforeCount = messageDao.getAllMessagesOnce().size
+          processIncomingMessage(
+            rawAddress = record.address,
             body = record.body,
             timestamp = record.timestamp,
-            direction = MessageDirection.OUTGOING,
-            status = MessageStatus.SENT,
-            isRead = true,
+            isSimulated = true,
             systemSmsId = record.systemId,
           )
-        )
-        if (conv != null && record.timestamp >= conv.lastMessageTimestamp) {
-          conversationDao.update(
-            conv.copy(snippet = "You: ${record.body}", lastMessageTimestamp = record.timestamp)
+          val afterCount = messageDao.getAllMessagesOnce().size
+          if (afterCount > beforeCount) imported++
+        } else {
+          val convId = startOrGetConversation(record.address)
+          val duplicate =
+            messageDao.findDuplicate(
+              conversationId = convId,
+              direction = MessageDirection.OUTGOING,
+              body = record.body,
+              minTimestamp = record.timestamp - DUPLICATE_WINDOW_MS,
+              maxTimestamp = record.timestamp + DUPLICATE_WINDOW_MS,
+            )
+          if (duplicate != null) {
+            if (duplicate.systemSmsId == null) {
+              messageDao.updateSystemSmsId(duplicate.id, record.systemId)
+            }
+            continue
+          }
+          val conv = conversationDao.getByIdOnce(convId)
+          messageDao.insert(
+            MessageEntity(
+              conversationId = convId,
+              address = record.address,
+              body = record.body,
+              timestamp = record.timestamp,
+              direction = MessageDirection.OUTGOING,
+              status = MessageStatus.SENT,
+              isRead = true,
+              systemSmsId = record.systemId,
+            )
           )
+          if (conv != null && record.timestamp >= conv.lastMessageTimestamp) {
+            conversationDao.update(
+              conv.copy(snippet = "$youPrefix${record.body}", lastMessageTimestamp = record.timestamp)
+            )
+          }
+          imported++
         }
       }
-      imported++
+      imported
     }
-    return imported
-  }
+
+  suspend fun deduplicateExistingMessages(): Int =
+    syncMutex.withLock {
+      val all = messageDao.getAllMessagesOnce()
+      val grouped = mutableListOf<MutableList<MessageEntity>>()
+      for (msg in all) {
+        val match =
+          grouped.firstOrNull { bucket ->
+            val rep = bucket.first()
+            rep.conversationId == msg.conversationId &&
+              rep.direction == msg.direction &&
+              rep.body == msg.body &&
+              abs(rep.timestamp - msg.timestamp) <= DUPLICATE_WINDOW_MS
+          }
+        if (match != null) {
+          match.add(msg)
+        } else {
+          grouped.add(mutableListOf(msg))
+        }
+      }
+
+      var removed = 0
+      for (bucket in grouped) {
+        if (bucket.size <= 1) continue
+        // Prefer keeping the row that already has a systemSmsId
+        val keep = bucket.firstOrNull { it.systemSmsId != null } ?: bucket.first()
+        for (extra in bucket) {
+          if (extra.id != keep.id) {
+            messageDao.deleteById(extra.id)
+            removed++
+          }
+        }
+      }
+      removed
+    }
 
   suspend fun loadSampleRulesAndMessages() {
     val existingRules = ruleDao.getAllRulesOnce()
@@ -707,5 +836,9 @@ class MessagesRepository(
   private fun stripDiacritics(input: String): String {
     val normalized = Normalizer.normalize(input, Normalizer.Form.NFD)
     return normalized.replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
+  }
+
+  companion object {
+    private const val DUPLICATE_WINDOW_MS = 15_000L
   }
 }

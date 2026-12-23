@@ -87,7 +87,9 @@ interface ConversationDao {
 
 @Dao
 interface MessageDao {
-  @Query("SELECT * FROM messages WHERE conversationId = :conversationId ORDER BY timestamp ASC")
+  @Query(
+    "SELECT * FROM messages WHERE conversationId = :conversationId ORDER BY timestamp ASC, id ASC"
+  )
   fun observeForConversation(conversationId: Long): Flow<List<MessageEntity>>
 
   @Query(
@@ -102,6 +104,40 @@ interface MessageDao {
 
   @Query("SELECT * FROM messages WHERE systemSmsId = :systemSmsId LIMIT 1")
   suspend fun getBySystemSmsId(systemSmsId: Long): MessageEntity?
+
+  @Query(
+    """
+    SELECT * FROM messages
+    WHERE conversationId = :conversationId
+      AND direction = :direction
+      AND body = :body
+      AND timestamp BETWEEN :minTimestamp AND :maxTimestamp
+    ORDER BY id ASC
+    LIMIT 1
+    """
+  )
+  suspend fun findDuplicate(
+    conversationId: Long,
+    direction: MessageDirection,
+    body: String,
+    minTimestamp: Long,
+    maxTimestamp: Long,
+  ): MessageEntity?
+
+  @Query("UPDATE messages SET systemSmsId = :systemSmsId WHERE id = :messageId")
+  suspend fun updateSystemSmsId(messageId: Long, systemSmsId: Long)
+
+  @Query("SELECT * FROM messages ORDER BY conversationId ASC, timestamp ASC, id ASC")
+  suspend fun getAllMessagesOnce(): List<MessageEntity>
+
+  @Query("SELECT COUNT(*) FROM messages WHERE conversationId = :conversationId")
+  suspend fun countMessagesForConversation(conversationId: Long): Int
+
+  @Query("SELECT COUNT(*) FROM messages WHERE isSpamFiltered = 1 AND timestamp >= :startOfDayMillis")
+  fun observeSpamMessageCountSince(startOfDayMillis: Long): Flow<Int>
+
+  @Query("SELECT COUNT(*) FROM messages WHERE isSpamFiltered = 1")
+  fun observeTotalSpamMessageCount(): Flow<Int>
 
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun insert(message: MessageEntity): Long

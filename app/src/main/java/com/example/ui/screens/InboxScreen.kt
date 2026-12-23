@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Sms
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -91,6 +92,7 @@ fun InboxScreen(
   onStartNewChat: () -> Unit,
   onOpenSimulator: () -> Unit,
   onOpenSpamFolder: () -> Unit,
+  onOpenBlockingRules: () -> Unit = {},
   onOpenArchived: () -> Unit,
   onOpenSettings: () -> Unit,
   onMarkAllRead: () -> Unit,
@@ -155,14 +157,6 @@ fun InboxScreen(
                 imageVector = if (isArchivedView) Icons.Default.Unarchive else Icons.Default.Archive,
                 contentDescription = if (isArchivedView) s.unarchive else s.archive,
               )
-            }
-            IconButton(
-              onClick = {
-                onBlockAndReportSpam(selectedItems)
-                selectedIds = emptySet()
-              }
-            ) {
-              Icon(Icons.Default.Shield, contentDescription = s.blockAndReportSpam)
             }
             IconButton(
               onClick = {
@@ -275,6 +269,14 @@ fun InboxScreen(
                     },
                   )
                   DropdownMenuItem(
+                    text = { Text(s.navBlockingRules) },
+                    leadingIcon = { Icon(Icons.Default.Tune, contentDescription = null) },
+                    onClick = {
+                      overflowExpanded = false
+                      onOpenBlockingRules()
+                    },
+                  )
+                  DropdownMenuItem(
                     text = { Text(s.navSettings) },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     onClick = {
@@ -311,32 +313,6 @@ fun InboxScreen(
                 onClick = { if (!unreadOnly) onToggleUnreadOnly() },
                 label = { Text(s.filterUnread) },
               )
-              Spacer(modifier = Modifier.weight(1f))
-              if (spamCount > 0) {
-                Surface(
-                  onClick = onOpenSpamFolder,
-                  shape = RoundedCornerShape(20.dp),
-                  color = MaterialTheme.colorScheme.errorContainer,
-                ) {
-                  Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                  ) {
-                    Icon(
-                      imageVector = Icons.Default.Shield,
-                      contentDescription = null,
-                      tint = MaterialTheme.colorScheme.error,
-                      modifier = Modifier.size(14.dp),
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                      text = s.spamChipLabel(spamCount),
-                      style = MaterialTheme.typography.labelMedium,
-                      color = MaterialTheme.colorScheme.onErrorContainer,
-                    )
-                  }
-                }
-              }
             }
           } else {
             Text(

@@ -2,6 +2,7 @@ package com.example.sms
 
 import android.Manifest
 import android.app.role.RoleManager
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -25,6 +26,11 @@ data class DeviceSmsRecord(
   val timestamp: Long,
   val isIncoming: Boolean,
   val isRead: Boolean,
+)
+
+data class SendSmsOutcome(
+  val sent: Boolean,
+  val systemSmsId: Long? = null,
 )
 
 object DefaultSmsHelper {
@@ -182,12 +188,17 @@ object DefaultSmsHelper {
     return results
   }
 
-  fun sendRealSms(context: Context, destination: String, body: String): Boolean {
+  fun sendRealSms(
+    context: Context,
+    destination: String,
+    body: String,
+    timestamp: Long = System.currentTimeMillis(),
+  ): SendSmsOutcome {
     if (
       ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) !=
         PackageManager.PERMISSION_GRANTED
     ) {
-      return false
+      return SendSmsOutcome(sent = false)
     }
     return runCatching {
         val smsManager =
@@ -202,19 +213,21 @@ object DefaultSmsHelper {
         } else {
           smsManager.sendTextMessage(destination, null, body, null, null)
         }
+        var insertedId: Long? = null
         if (isDefaultSmsApp(context)) {
           val values =
             ContentValues().apply {
               put(Telephony.Sms.ADDRESS, destination)
               put(Telephony.Sms.BODY, body)
-              put(Telephony.Sms.DATE, System.currentTimeMillis())
+              put(Telephony.Sms.DATE, timestamp)
               put(Telephony.Sms.READ, 1)
             }
-          context.contentResolver.insert(Telephony.Sms.Sent.CONTENT_URI, values)
+          val uri = context.contentResolver.insert(Telephony.Sms.Sent.CONTENT_URI, values)
+          insertedId = uri?.let { runCatching { ContentUris.parseId(it) }.getOrNull() }
         }
-        true
+        SendSmsOutcome(sent = true, systemSmsId = insertedId)
       }
-      .getOrDefault(false)
+      .getOrDefault(SendSmsOutcome(sent = false))
   }
 
   fun persistIncomingToSystemProvider(
@@ -223,17 +236,19 @@ object DefaultSmsHelper {
     body: String,
     timestamp: Long,
     isSpam: Boolean,
-  ) {
-    if (!isDefaultSmsApp(context)) return
-    runCatching {
-      val values =
-        ContentValues().apply {
-          put(Telephony.Sms.ADDRESS, address)
-          put(Telephony.Sms.BODY, body)
-          put(Telephony.Sms.DATE, timestamp)
-          put(Telephony.Sms.READ, if (isSpam) 1 else 0)
-        }
-      context.contentResolver.insert(Telephony.Sms.Inbox.CONTENT_URI, values)
-    }
+  ): Long? {
+    if (!isDefaultSmsApp(context)) return null
+    return runCatching {
+        val values =
+          ContentValues().apply {
+            put(Telephony.Sms.ADDRESS, address)
+            put(Telephony.Sms.BODY, body)
+            put(Telephony.Sms.DATE, timestamp)
+            put(Telephony.Sms.READ, if (isSpam) 1 else 0)
+          }
+        val uri = context.contentResolver.insert(Telephony.Sms.Inbox.CONTENT_URI, values)
+        uri?.let { runCatching { ContentUris.parseId(it) }.getOrNull() }
+      }
+      .getOrNull()
   }
 }
